@@ -1,0 +1,142 @@
+from collections import defaultdict, deque
+import threading
+import time
+from typing import Deque, Dict, List, Optional, Tuple
+from urllib.parse import urlparse
+
+from fastapi import APIRouter, Depends, HTTPException, Request, status
+from fastapi.responses import JSONResponse
+from pydantic import BaseModel, Field
+from sqlalchemy.orm import Session
+
+from app.api.preview import stream_project_chat
+from app.core.database import get_db
+from app.core.security import decrypt_env_secrets
+from app.models.db_models import Project
+from app.services.workspace_manager import _get_bot_config_class
+
+router = APIRouter(prefix="/api/v1/public/widget/{bot_key}", tags=["Public Widget"])
+
+RATE_LIMIT_MAX_REQUESTS = 30
+RATE_LIMIT_WINDOW_SECONDS = 60.0
+_rate_lock = threading.Lock()
+_rate_buckets: Dict[Tuple[str, str], Deque[float]] = defaultdict(deque)
+
+
+class PublicWidgetChatRequest(BaseModel):
+    user_message: Optional[str] = None
+    message: Optional[str] = None
+    role: str = Field(default="general")
+    language: str = Field(default="en")
+    history: List[Dict[str, str]] = Field(default_factory=list)
+    session_id: Optional[str] = None
+
+
+def _extract_request_origin(request: Request) -> str:
+    raw = (request.headers.get("origin") or "").strip()
+    if not raw:
+        raw = (request.headers.get("referer") or "").strip()
+    if not raw:
+        return ""
+    parsed = urlparse(raw)
+    if parsed.scheme and parsed.netloc:
+        return f"{parsed.scheme.lower()}://{parsed.netloc.lower()}"
+    return raw.rstrip("/").lower()
+
+
+def _resolve_published_project(bot_key: str, request: Request, db: Session) -> Project:
+    project = (
+        db.query(Project)
+        .filter(Project.public_bot_key == bot_key)
+        .first()
+    )
+    if project is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Invalid bot key",
+        )
+    if not project.is_published:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="This chatbot is currently paused by its administrator.",
+        )
+
+    allowed = [str(o).strip().rstrip("/").lower() for o in (project.allowed_origins or []) if str(o).strip()]
+    if allowed:
+        req_origin = _extract_request_origin(request)
+        if not req_origin or req_origin not in allowed:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Origin not authorized for this chatbot.",
+            )
+    return project
+
+
+def _enforce_rate_limit(bot_key: str, request: Request) -> None:
+    real_ip = (request.headers.get("x-real-ip") or "").strip()
+    forwarded_parts = [p.strip() for p in (request.headers.get("x-forwarded-for") or "").split(",") if p.strip()]
+    client_ip = real_ip or (forwarded_parts[-1] if forwarded_parts else "") or (request.client.host if request.client else "unknown")
+    bucket_key = (bot_key, client_ip)
+    now = time.monotonic()
+
+    with _rate_lock:
+        if len(_rate_buckets) > 2048:
+            stale_keys = [
+                k for k, q in _rate_buckets.items()
+                if not q or (now - q[-1]) > RATE_LIMIT_WINDOW_SECONDS
+            ]
+            for k in stale_keys:
+                _rate_buckets.pop(k, None)
+
+        dq = _rate_buckets[bucket_key]
+        while dq and (now - dq[0]) > RATE_LIMIT_WINDOW_SECONDS:
+            dq.popleft()
+        if len(dq) >= RATE_LIMIT_MAX_REQUESTS:
+            raise HTTPException(
+                status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+                detail="Rate limit exceeded. Please wait a moment before sending another message.",
+            )
+        dq.append(now)
+
+
+@router.get("/config")
+def get_public_widget_config(
+    bot_key: str,
+    request: Request,
+    db: Session = Depends(get_db),
+):
+    project = _resolve_published_project(bot_key, request, db)
+    bot_cfg_cls = _get_bot_config_class()
+    cfg = bot_cfg_cls.model_validate(project.config_json)
+    payload = cfg.to_public_config()
+    payload["tools"] = cfg.tools.model_dump()
+    return JSONResponse(
+        content=payload,
+        headers={"Cache-Control": "no-store, max-age=0"},
+    )
+
+
+@router.post("/chat/stream")
+async def public_widget_chat_stream(
+    bot_key: str,
+    payload: PublicWidgetChatRequest,
+    request: Request,
+    db: Session = Depends(get_db),
+):
+    project = _resolve_published_project(bot_key, request, db)
+    _enforce_rate_limit(bot_key, request)
+
+    try:
+        secrets = decrypt_env_secrets(project.encrypted_env_json)
+    except ValueError:
+        secrets = {}
+    return stream_project_chat(
+        project=project,
+        raw_cfg=project.config_json,
+        query=payload.user_message or payload.message or "",
+        role=payload.role,
+        history=payload.history,
+        secrets=secrets,
+        language=payload.language,
+    )
+

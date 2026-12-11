@@ -1,0 +1,40 @@
+<!--
+  ============================================================================
+  AI Support Chatbot — Website Integration Snippet
+  ============================================================================
+  Copy-paste this entire block into your website's HTML, just before the
+  closing </body> tag.
+
+  Configuration:
+    1. Replace YOUR_BACKEND_URL with the public URL where your chatbot
+       backend is hosted (e.g., https://api.example.com).
+  ============================================================================
+-->
+
+<!-- AI Support Chatbot — Start -->
+<div id="chatbot-widget-root"></div>
+
+<script>
+  // Point to your deployed chatbot backend API
+  window.CHATBOT_API_URL = "YOUR_BACKEND_URL/api/v1/chat";
+</script>
+
+<!-- Widget Stylesheet -->
+<link
+  rel="stylesheet"
+  href="YOUR_BACKEND_URL/widget/chatbot-widget.css"
+/>
+
+<!-- React Runtime (skip if your site already loads React 18+) -->
+<script
+  crossorigin
+  src="https://unpkg.com/react@18/umd/react.production.min.js"
+></script>
+<script
+  crossorigin
+  src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"
+></script>
+
+<!-- Chatbot Widget Bundle -->
+<script src="YOUR_BACKEND_URL/widget/chatbot-widget.js"></script>
+<!-- AI Support Chatbot — End -->

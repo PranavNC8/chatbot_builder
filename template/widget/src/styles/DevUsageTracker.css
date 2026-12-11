@@ -1,0 +1,458 @@
+/* ==============================================================================
+   AI Model Usage Tracker - Sleek & Simple Floating Left Tab
+   Clean, dynamic, high-contrast, uncluttered design
+   ============================================================================== */
+
+.bm-usage-root {
+  position: fixed;
+  bottom: 24px;
+  left: 24px;
+  z-index: 9998;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  color: #FFFFFF;
+}
+
+/* ==============================================================================
+   COLLAPSED PILL: Always shows the exact active model on the screen!
+   ============================================================================== */
+.bm-usage-collapsed-pill {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  background: rgba(9, 21, 47, 0.96);
+  backdrop-filter: blur(16px);
+  border: 1.5px solid rgba(59, 130, 246, 0.5);
+  border-radius: 999px;
+  padding: 8px 16px;
+  color: #FFFFFF;
+  cursor: pointer;
+  box-shadow: 0 12px 30px -4px rgba(0, 0, 0, 0.55),
+              0 0 16px rgba(37, 99, 235, 0.25);
+  transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.bm-usage-collapsed-pill:hover {
+  background: rgba(14, 32, 70, 0.98);
+  border-color: #60A5FA;
+  transform: translateY(-2px);
+  box-shadow: 0 16px 36px -4px rgba(37, 99, 235, 0.4);
+}
+
+.bm-usage-pulse-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: #10B981;
+  box-shadow: 0 0 10px #10B981;
+  animation: bmPulse 1.8s infinite;
+  flex-shrink: 0;
+}
+
+.bm-usage-pulse-dot.warn {
+  background: #F59E0B !important;
+  box-shadow: 0 0 10px #F59E0B !important;
+}
+
+.bm-usage-pulse-dot.danger {
+  background: #EF4444 !important;
+  box-shadow: 0 0 12px #EF4444 !important;
+  animation: bmPulseDanger 0.8s infinite !important;
+}
+
+@keyframes bmPulseDanger {
+  0% { transform: scale(0.95); box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.7); }
+  70% { transform: scale(1.2); box-shadow: 0 0 0 8px rgba(239, 68, 68, 0); }
+  100% { transform: scale(0.95); box-shadow: 0 0 0 0 rgba(239, 68, 68, 0); }
+}
+
+@keyframes bmPulse {
+  0% { transform: scale(0.95); box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.7); }
+  70% { transform: scale(1.15); box-shadow: 0 0 0 7px rgba(16, 185, 129, 0); }
+  100% { transform: scale(0.95); box-shadow: 0 0 0 0 rgba(16, 185, 129, 0); }
+}
+
+.bm-usage-pill-label {
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: #93C5FD;
+  font-weight: 700;
+}
+
+.bm-usage-pill-model {
+  font-size: 13px;
+  font-weight: 800;
+  color: #FFFFFF;
+  background: rgba(37, 99, 235, 0.25);
+  padding: 3px 8px;
+  border-radius: 6px;
+  border: 1px solid rgba(96, 165, 250, 0.4);
+  letter-spacing: -0.01em;
+}
+
+.bm-usage-pill-chevron {
+  font-size: 11px;
+  color: #60A5FA;
+  margin-left: 2px;
+}
+
+/* ==============================================================================
+   EXPANDED SIMPLE DASHBOARD (Compact ~340px)
+   ============================================================================== */
+.bm-usage-panel {
+  width: 345px;
+  max-width: calc(100vw - 32px);
+  background: #09152F;
+  border: 1.5px solid rgba(59, 130, 246, 0.45);
+  border-radius: 18px;
+  box-shadow: 0 20px 50px -8px rgba(0, 0, 0, 0.7),
+              0 0 24px rgba(37, 99, 235, 0.2);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  animation: bmSlideUp 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+  backdrop-filter: blur(16px);
+}
+
+@keyframes bmSlideUp {
+  from { opacity: 0; transform: translateY(10px) scale(0.98); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+/* Header */
+.bm-usage-hdr {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 14px;
+  background: rgba(15, 30, 65, 0.75);
+  border-bottom: 1px solid rgba(59, 130, 246, 0.25);
+}
+
+.bm-usage-hdr-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  font-weight: 700;
+  color: #FFFFFF;
+}
+
+.bm-usage-hdr-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.bm-usage-hdr-btn {
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.15);
+  border-radius: 6px;
+  color: #BFDBFE;
+  font-size: 12px;
+  padding: 3px 8px;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.bm-usage-hdr-btn:hover {
+  background: rgba(59, 130, 246, 0.3);
+  color: #FFFFFF;
+}
+
+/* Body */
+.bm-usage-body {
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+/* ==============================================================================
+   1. HERO ACTIVE MODEL CARD (Impossible to miss!)
+   ============================================================================== */
+.bm-usage-hero {
+  background: linear-gradient(135deg, rgba(30, 58, 138, 0.45) 0%, rgba(15, 23, 42, 0.75) 100%);
+  border: 1.5px solid #3B82F6;
+  border-radius: 12px;
+  padding: 12px;
+  box-shadow: 0 4px 16px rgba(37, 99, 235, 0.2);
+}
+
+.bm-usage-hero-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 6px;
+}
+
+.bm-usage-hero-tag {
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: #60A5FA;
+}
+
+.bm-usage-hero-status {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 10px;
+  font-weight: 800;
+  background: rgba(16, 185, 129, 0.2);
+  color: #34D399;
+  border: 1px solid rgba(16, 185, 129, 0.4);
+  padding: 2px 7px;
+  border-radius: 999px;
+}
+
+.bm-usage-hero-name {
+  font-size: 17px;
+  font-weight: 900;
+  color: #FFFFFF;
+  letter-spacing: -0.02em;
+  line-height: 1.25;
+}
+
+.bm-usage-hero-sub {
+  font-size: 11px;
+  color: #93C5FD;
+  margin-top: 4px;
+  display: flex;
+  gap: 8px;
+}
+
+/* ==============================================================================
+   2. DYNAMIC LIVE USAGE METER
+   ============================================================================== */
+.bm-usage-meter-box {
+  background: rgba(15, 23, 42, 0.6);
+  border: 1px solid rgba(59, 130, 246, 0.2);
+  border-radius: 10px;
+  padding: 10px 12px;
+}
+
+.bm-usage-meter-hdr {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 11px;
+  margin-bottom: 6px;
+}
+
+.bm-usage-meter-lbl {
+  color: #94A3B8;
+  font-weight: 600;
+}
+
+.bm-usage-meter-val {
+  font-weight: 800;
+  color: #F8FAFC;
+}
+
+.bm-usage-progress-bar {
+  width: 100%;
+  height: 6px;
+  background: rgba(255, 255, 255, 0.1);
+  border-radius: 999px;
+  overflow: hidden;
+}
+
+.bm-usage-progress-fill {
+  height: 100%;
+  background: linear-gradient(90deg, #10B981, #3B82F6);
+  border-radius: 999px;
+  transition: width 0.3s ease;
+}
+
+.bm-usage-progress-fill.warn {
+  background: linear-gradient(90deg, #F59E0B, #EF4444);
+}
+
+.bm-usage-progress-fill.danger {
+  background: linear-gradient(90deg, #EF4444, #DC2626) !important;
+}
+
+.bm-usage-token-sub {
+  font-size: 10px;
+  color: #93C5FD;
+  margin-top: 4px;
+  display: flex;
+  justify-content: space-between;
+}
+
+.bm-usage-ceiling-alert {
+  background: rgba(239, 68, 68, 0.2);
+  border: 1px solid rgba(239, 68, 68, 0.5);
+  color: #FCA5A5;
+  border-radius: 6px;
+  padding: 4px 8px;
+  font-size: 11px;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 6px;
+}
+
+/* 3 Clean Metric Tiles */
+.bm-usage-metrics-row {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.bm-usage-m-tile {
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 8px;
+  padding: 6px;
+  text-align: center;
+}
+
+.bm-usage-m-num {
+  font-size: 14px;
+  font-weight: 800;
+  color: #FFFFFF;
+}
+
+.bm-usage-m-txt {
+  font-size: 9px;
+  color: #94A3B8;
+  text-transform: uppercase;
+  margin-top: 1px;
+  font-weight: 600;
+}
+
+/* ==============================================================================
+   3. SIMPLE 3-TIER ROUTE PIPELINE
+   ============================================================================== */
+.bm-usage-pipeline {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.bm-usage-pipe-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 6px 10px;
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid rgba(255, 255, 255, 0.06);
+  border-radius: 8px;
+  font-size: 12px;
+}
+
+.bm-usage-pipe-row.active {
+  background: rgba(59, 130, 246, 0.18);
+  border-color: rgba(59, 130, 246, 0.45);
+}
+
+.bm-usage-pipe-left {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.bm-usage-pipe-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #64748B;
+}
+
+.bm-usage-pipe-dot.active {
+  background: #10B981;
+  box-shadow: 0 0 6px #10B981;
+}
+
+.bm-usage-pipe-dot.cooldown {
+  background: #F59E0B;
+}
+
+.bm-usage-pipe-name {
+  font-weight: 700;
+  color: #E2E8F0;
+}
+
+.bm-usage-pipe-limit {
+  font-size: 10px;
+  color: #94A3B8;
+  font-weight: 600;
+}
+
+/* ==============================================================================
+   4. ONE-CLICK PRIMARY SWITCHER
+   ============================================================================== */
+.bm-usage-switch-box {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  border-top: 1px solid rgba(59, 130, 246, 0.2);
+  padding-top: 10px;
+}
+
+.bm-usage-switch-lbl {
+  font-size: 10px;
+  text-transform: uppercase;
+  color: #94A3B8;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+}
+
+.bm-usage-switch-btns {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+  background: rgba(15, 23, 42, 0.8);
+  padding: 3px;
+  border-radius: 10px;
+  border: 1px solid rgba(59, 130, 246, 0.3);
+}
+
+.bm-usage-sw-btn {
+  padding: 6px;
+  font-size: 11px;
+  font-weight: 700;
+  border-radius: 7px;
+  border: none;
+  background: transparent;
+  color: #94A3B8;
+  cursor: pointer;
+  transition: all 0.15s ease;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+}
+
+.bm-usage-sw-btn.active {
+  background: #2563EB;
+  color: #FFFFFF;
+  box-shadow: 0 2px 8px rgba(37, 99, 235, 0.4);
+}
+
+.bm-usage-sw-btn:hover:not(.active) {
+  color: #FFFFFF;
+  background: rgba(255, 255, 255, 0.05);
+}
+
+/* Footer reset link */
+.bm-usage-footer-link {
+  font-size: 10px;
+  color: #64748B;
+  text-align: center;
+  background: none;
+  border: none;
+  cursor: pointer;
+  padding: 2px 0 0;
+  text-decoration: underline;
+  transition: color 0.15s ease;
+}
+
+.bm-usage-footer-link:hover {
+  color: #93C5FD;
+}

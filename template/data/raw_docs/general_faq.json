@@ -1,0 +1,13 @@
+[
+  {
+    "question": "How can I contact customer support?",
+    "answer": "You can reach our customer support team using the official phone number or email address listed in the support card.",
+    "role": "all"
+  },
+  {
+    "question": "What can this assistant help me with?",
+    "answer": "I can help answer questions about our product features, getting started, and how to reach our support team.",
+    "role": "all"
+  }
+]
+

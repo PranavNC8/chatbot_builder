@@ -1,0 +1,98 @@
+{
+    "schema_version": "1.0",
+    "identity": {
+        "bot_name": "Support AI Assistant",
+        "company_name": "Your Company",
+        "tagline": "Instant AI-powered support",
+        "welcome_message": "Hi! How can I help you today?",
+        "placeholder_text": "Ask a question...",
+        "greeting_response": "Hello! I am the Support AI Assistant for Your Company. How can I help you today?",
+        "system_prompt": "You are the official AI Support Assistant for Your Company. Answer user questions accurately and concisely using only the provided knowledge base context and tools. Do not fabricate prices, policies, or contact details.",
+        "out_of_domain_message": "I can only assist with questions related to Your Company, its products, and official support.",
+        "fallback_error_message": "I'm having trouble connecting right now. Please try again in a moment or reach out to our support team.",
+        "suggested_questions": [
+            "What services do you offer?",
+            "How can I contact support?"
+        ]
+    },
+    "roles": [
+        {
+            "id": "general",
+            "label": "General Support",
+            "subtitle": "Product info, pricing & common questions",
+            "system_instruction": "Answer general customer inquiries clearly and concisely.",
+            "is_default": true
+        },
+        {
+            "id": "technical",
+            "label": "Technical Help",
+            "subtitle": "Setup, troubleshooting & account issues",
+            "system_instruction": "Focus strictly on technical setup, troubleshooting steps, and platform usage.",
+            "is_default": false
+        }
+    ],
+    "ui": {
+        "primary_color": "#1D4ED8",
+        "accent_color": "#10B981",
+        "bg_color": "#FFFFFF",
+        "surface_color": "#F8FAFC",
+        "text_color": "#0F172A",
+        "logo_data_url": "",
+        "launcher_text": "Ask Support AI",
+        "launcher_style": "morphing_pill",
+        "position": "bottom-right",
+        "enable_roles": false,
+        "show_role_selector": true,
+        "size_preset": "standard",
+        "window_width_px": 380,
+        "window_height_px": 580,
+        "border_radius_px": 16
+    },
+    "tools": {
+        "contact_support": {
+            "enabled": true,
+            "phone": "+91 00000 00000",
+            "email": "support@example.com",
+            "hours": "10:00 AM – 7:00 PM IST",
+            "address": "Your Company Headquarters"
+        },
+        "social_media": {
+            "enabled": true,
+            "links": {
+                "website": "https://example.com",
+                "linkedin": "",
+                "instagram": "",
+                "youtube": "",
+                "x": ""
+            }
+        },
+        "app_links": {
+            "enabled": false,
+            "items": []
+        }
+    },
+    "guardrails": {
+        "max_message_length": 400,
+        "max_history_turns": 4,
+        "strict_domain_guard": false,
+        "blocked_topics": []
+    },
+    "rag": {
+        "collection_name": "chatbot_knowledge",
+        "chunk_size_words": 250,
+        "chunk_overlap_words": 40,
+        "rag_top_k": 4,
+        "faq_cache_threshold": 0.85
+    },
+    "llm_routing": {
+        "primary": {
+            "provider": "gemini",
+            "model": "gemini-3.5-flash-lite",
+            "base_url": "https://generativelanguage.googleapis.com/v1beta/openai/"
+        },
+        "enable_fallback": false,
+        "fallback_chain": [],
+        "temperature": 0.25,
+        "timeout_seconds": 15.0
+    }
+}

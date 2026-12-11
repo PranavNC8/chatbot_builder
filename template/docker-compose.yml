@@ -1,0 +1,39 @@
+# ==============================================================================
+# AI Support Chatbot - Docker Compose Orchestration
+# ==============================================================================
+# Usage:
+#   docker compose up -d --build     # Build & start
+#   docker compose logs -f           # Stream logs
+#   docker compose down              # Stop & remove
+# ==============================================================================
+
+services:
+  chatbot-backend:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: chatbot-backend
+    # Using host network mode allows the container to seamlessly reach
+    # local Ollama on 127.0.0.1:11434 (which only binds to loopback on Linux)
+    # and exposes port 8001 without bridge NAT overhead.
+    network_mode: host
+    environment:
+      - LOCAL_MODEL_URL=http://127.0.0.1:11434
+      - LOCAL_QWEN_BASE_URL=http://127.0.0.1:11434/v1
+    command: ["uvicorn", "app.main:app", "--host", "127.0.0.1", "--port", "8001", "--workers", "1", "--proxy-headers"]
+    volumes:
+      # Live sync entire project directory so code, widget & .env changes reflect instantly
+      - .:/app
+      - ./data/chroma_db:/app/data/chroma_db
+      - ./data/chat_logs:/app/data/chat_logs
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://127.0.0.1:8001/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 40s
+
+volumes:
+  chroma_data:
+    driver: local

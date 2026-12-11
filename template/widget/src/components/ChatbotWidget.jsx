@@ -1,0 +1,1177 @@
+import React, { useState, useRef, useEffect } from "react";
+import { AppDownloadCard, SupportContactCard, SocialMediaCard } from "./ToolCards";
+
+const DEFAULT_PUBLIC_CONFIG = {
+  bot_name: "Support AI Assistant",
+  company_name: "Your Company",
+  tagline: "Instant AI-powered support",
+  welcome_message: "Hi! How can I help you today?",
+  placeholder_text: "Ask a question...",
+  suggested_questions: [],
+  max_message_length: 400,
+  ui: {
+    primary_color: "#1D4ED8",
+    accent_color: "#10B981",
+    bg_color: "#FFFFFF",
+    surface_color: "#F8FAFC",
+    text_color: "#0F172A",
+    logo_data_url: "",
+    launcher_text: "Ask Support AI",
+    launcher_style: "morphing_pill",
+    position: "bottom-right",
+    enable_roles: false,
+    show_role_selector: true,
+    size_preset: "standard",
+    window_width_px: 380,
+    window_height_px: 580,
+    border_radius_px: 16,
+  },
+  roles: [
+    {
+      id: "general",
+      label: "General Support",
+      subtitle: "General inquiries and support",
+      is_default: true,
+    },
+  ],
+  default_role: "general",
+};
+
+const ChatSparkleLogo = ({ size = 24 }) => (
+  <svg
+    width={size}
+    height={size}
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth="2"
+    strokeLinecap="round"
+    strokeLinejoin="round"
+    aria-hidden="true"
+  >
+    <path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z" />
+    <path d="M12 7l1 2.5L15.5 10.5 13 11.5 12 14l-1-2.5-2.5-1 2.5-1L12 7z" fill="currentColor" stroke="none" />
+  </svg>
+);
+
+const BotAvatarLogo = ({ logoUrl, alt, size = 24 }) => {
+  if (logoUrl && logoUrl.trim()) {
+    return (
+      <img
+        src={logoUrl}
+        alt={alt || "Assistant"}
+        className="bm-bot-logo-img"
+        style={{ width: size, height: size }}
+      />
+    );
+  }
+  return <ChatSparkleLogo size={size} />;
+};
+
+const SparkleIcon = ({ size = 14, color = "currentColor", className = "" }) => (
+  <svg
+    width={size}
+    height={size}
+    viewBox="0 0 24 24"
+    fill={color}
+    className={className}
+    style={{ display: "inline-block", flexShrink: 0 }}
+    aria-hidden="true"
+  >
+    <path d="M12 0L14.59 9.41L24 12L14.59 14.59L12 24L9.41 14.59L0 12L9.41 9.41L12 0Z" />
+  </svg>
+);
+
+const ExternalLinkIcon = ({ size = 11 }) => (
+  <svg
+    width={size}
+    height={size}
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth="2.2"
+    strokeLinecap="round"
+    strokeLinejoin="round"
+    style={{ flexShrink: 0, marginLeft: 2 }}
+  >
+    <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6" />
+    <polyline points="15 3 21 3 21 9" />
+    <line x1="10" y1="14" x2="21" y2="3" />
+  </svg>
+);
+
+const renderMarkdownInline = (text) => {
+  if (!text) return null;
+
+  const linkRegex = /\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g;
+  const parts = [];
+  let lastIndex = 0;
+  let match;
+
+  while ((match = linkRegex.exec(text)) !== null) {
+    if (match.index > lastIndex) {
+      parts.push({ type: "text", content: text.slice(lastIndex, match.index) });
+    }
+    parts.push({ type: "link", label: match[1], url: match[2] });
+    lastIndex = linkRegex.lastIndex;
+  }
+  if (lastIndex < text.length) {
+    parts.push({ type: "text", content: text.slice(lastIndex) });
+  }
+
+  const parseBoldAndUrls = (str, keyPrefix) => {
+    const boldTokens = str.split(/(\*\*[^*]+\*\*)/g);
+    return boldTokens.map((token, idx) => {
+      if (token.startsWith("**") && token.endsWith("**")) {
+        return <strong key={`${keyPrefix}-b-${idx}`}>{token.slice(2, -2)}</strong>;
+      }
+      const urlTokens = token.split(/(https?:\/\/[^\s<]+)/g);
+      if (urlTokens.length > 1) {
+        return urlTokens.map((u, uIdx) => {
+          if (/^https?:\/\//.test(u)) {
+            const cleanUrl = u.replace(/[.,;)]+$/, "");
+            return (
+              <a
+                key={`${keyPrefix}-u-${uIdx}`}
+                href={cleanUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="bm-msg-link"
+              >
+                {cleanUrl} <ExternalLinkIcon size={11} />
+              </a>
+            );
+          }
+          return u;
+        });
+      }
+      return token;
+    });
+  };
+
+  return parts.map((part, pIdx) => {
+    if (part.type === "link") {
+      return (
+        <a
+          key={`link-${pIdx}`}
+          href={part.url}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="bm-msg-link"
+        >
+          {part.label} <ExternalLinkIcon size={11} />
+        </a>
+      );
+    }
+    return parseBoldAndUrls(part.content, `p-${pIdx}`);
+  });
+};
+
+const FormattedBotMessage = ({ text, tools = [], toolsData = null, companyName = "" }) => {
+  if (!text) return null;
+
+  const toolSet = new Set(Array.isArray(tools) ? tools : []);
+  const showAppCard =
+    Boolean(toolsData?.app_links?.enabled) &&
+    (toolSet.has("get_app_links") || /download\s+(?:the\s+)?app|app\s+links?|web\s+portal/i.test(text));
+  const showSupportCard =
+    Boolean(toolsData?.contact_support?.enabled) &&
+    (toolSet.has("contact_support") || /helpline|contacts?(?:\s+(?:support|us))?|support\s+(?:email|phone|hours)/i.test(text));
+  const showSocialCard =
+    Boolean(toolsData?.social_media?.enabled) &&
+    (toolSet.has("get_social_media") || /socials?(?:\s*(?:media|channels?|links?))?|facebook|instagram|linkedin|youtube/i.test(text));
+
+  const rawSections = text.split(/(?=###\s+)/);
+
+  return (
+    <div className="bm-structured-response">
+      {rawSections.map((sec, secIdx) => {
+        const trimmed = sec.trim();
+        if (!trimmed) return null;
+
+        let title = "";
+        let body = trimmed;
+
+        if (trimmed.startsWith("###")) {
+          const firstLineEnd = trimmed.indexOf("\n");
+          if (firstLineEnd !== -1) {
+            title = trimmed
+              .slice(0, firstLineEnd)
+              .replace(/^###\s*/, "")
+              .replace(/:\s*$/, "")
+              .trim();
+            body = trimmed.slice(firstLineEnd + 1).trim();
+          } else {
+            title = trimmed
+              .replace(/^###\s*/, "")
+              .replace(/:\s*$/, "")
+              .trim();
+            body = "";
+          }
+        }
+
+        const stepRegex =
+          /(\d+)\.\s*\*\*([^*]+)\*\*:?\s*(?:-\s*)?([\s\S]*?)(?=(?:\n\s*\d+\.\s*\*\*)|(?:\n\n(?!\s*\d+\.\s*\*\*))|(?:###)|$)/g;
+        const steps = [];
+        let match;
+        let lastStepIndex = 0;
+        let preStepText = body;
+        let postStepText = "";
+
+        const firstStepMatch = body.search(/(?:^|\n)\s*\d+\.\s*\*\*/);
+        if (firstStepMatch !== -1) {
+          preStepText = body.slice(0, firstStepMatch).trim();
+          const stepsContent = body.slice(firstStepMatch);
+
+          while ((match = stepRegex.exec(stepsContent)) !== null) {
+            steps.push({
+              number: match[1],
+              title: match[2].trim(),
+              description: match[3].trim(),
+            });
+            lastStepIndex = stepRegex.lastIndex;
+          }
+          postStepText = stepsContent.slice(lastStepIndex).trim();
+        }
+
+        const renderTextLines = (contentStr, keyPfx) => {
+          if (!contentStr) return null;
+          const lines = contentStr.split("\n").map((l) => l.trim()).filter(Boolean);
+          return lines.map((line, lIdx) => {
+            if (line.startsWith("- ") || line.startsWith("* ")) {
+              const cleanBullet = line.replace(/^[-*]\s+/, "");
+              return (
+                <div key={`${keyPfx}-b-${lIdx}`} className="bm-msg-bullet-item">
+                  <span className="bm-bullet-dot">•</span>
+                  <span>{renderMarkdownInline(cleanBullet)}</span>
+                </div>
+              );
+            }
+            return (
+              <p key={`${keyPfx}-p-${lIdx}`} className="bm-msg-paragraph">
+                {renderMarkdownInline(line)}
+              </p>
+            );
+          });
+        };
+
+        return (
+          <div key={`sec-${secIdx}`} className="bm-msg-section-block">
+            {title && (
+              <div className="bm-msg-section-title">
+                <span>{title}</span>
+              </div>
+            )}
+
+            {steps.length > 0 ? (
+              <>
+                {renderTextLines(preStepText, `sec-${secIdx}-pre`)}
+                {steps.map((st) => (
+                  <div key={`step-${st.number}`} className="bm-msg-step-card">
+                    <span className="bm-step-num">{st.number}</span>
+                    <div className="bm-step-body">
+                      <strong>{st.title}</strong>
+                      <span>{renderMarkdownInline(st.description)}</span>
+                    </div>
+                  </div>
+                ))}
+                {renderTextLines(postStepText, `sec-${secIdx}-post`)}
+              </>
+            ) : (
+              renderTextLines(body, `sec-${secIdx}-body`)
+            )}
+          </div>
+        );
+      })}
+
+      {showAppCard && (
+        <AppDownloadCard
+          items={toolsData?.app_links?.items || []}
+          companyName={companyName}
+        />
+      )}
+
+      {showSupportCard && (
+        <SupportContactCard
+          contact={toolsData?.contact_support || {}}
+          companyName={companyName}
+        />
+      )}
+
+      {showSocialCard && (
+        <SocialMediaCard
+          links={toolsData?.social_media?.links || {}}
+          companyName={companyName}
+        />
+      )}
+    </div>
+  );
+};
+
+function resolveApiBaseUrl(explicitBase) {
+  if (explicitBase) return explicitBase.replace(/\/+$/, "");
+  if (typeof window !== "undefined" && window.CHATBOT_API_URL) {
+    return window.CHATBOT_API_URL.replace(/\/api(?:\/v1)?\/chat\/?$/, "").replace(/\/+$/, "");
+  }
+  return "http://localhost:8001";
+}
+
+function buildInitialChatsMap(roles, savedChats = {}) {
+  const map = { ...(savedChats && typeof savedChats === "object" ? savedChats : {}) };
+  for (const r of roles) {
+    map[r.id] = Array.isArray(savedChats?.[r.id]) ? savedChats[r.id] : [];
+  }
+  return map;
+}
+
+export function ChatbotWidget({
+  initialOpen = true,
+  initialScreen = "home",
+  onSendMessage,
+  botKey = "",
+  apiBaseUrl = null,
+  publicConfig = null,
+  toolsData: initialToolsData = null,
+}) {
+  const roleStorageKey = botKey ? `chatbot_${botKey}_role` : "chatbot_active_role";
+  const chatsStorageKey = botKey ? `chatbot_${botKey}_chats` : "chatbot_chats_by_role";
+  const [config, setConfig] = useState(publicConfig || DEFAULT_PUBLIC_CONFIG);
+  const [toolsData, setToolsData] = useState(initialToolsData || null);
+
+  const roles =
+    Array.isArray(config.roles) && config.roles.length > 0
+      ? config.roles
+      : DEFAULT_PUBLIC_CONFIG.roles;
+  const ui = { ...DEFAULT_PUBLIC_CONFIG.ui, ...(config.ui || {}) };
+  const defaultRoleId =
+    config.default_role ||
+    roles.find((r) => r.is_default)?.id ||
+    roles[0].id;
+  const showRoleSelector = Boolean(ui.enable_roles && ui.show_role_selector && roles.length > 1);
+
+  const [isOpen, setIsOpen] = useState(initialOpen);
+  const [screen, setScreen] = useState(initialScreen);
+  const [showFaqModal, setShowFaqModal] = useState(false);
+  const [language] = useState("EN");
+  const [inputValue, setInputValue] = useState("");
+  const [isTyping, setIsTyping] = useState(false);
+  const [isTeaserActive, setIsTeaserActive] = useState(false);
+  const [hasInteracted, setHasInteracted] = useState(false);
+  const [configLoaded, setConfigLoaded] = useState(Boolean(publicConfig));
+
+  const [activeRole, setActiveRole] = useState(() => {
+    if (typeof window !== "undefined" && window.sessionStorage) {
+      try {
+        const saved = sessionStorage.getItem(roleStorageKey);
+        if (saved && saved.trim()) {
+          return saved.trim().toLowerCase();
+        }
+      } catch (_e) {}
+    }
+    return defaultRoleId;
+  });
+
+  const [chats, setChats] = useState(() => {
+    let parsed = {};
+    if (typeof window !== "undefined" && window.sessionStorage) {
+      try {
+        const saved = sessionStorage.getItem(chatsStorageKey);
+        if (saved) {
+          const obj = JSON.parse(saved);
+          if (obj && typeof obj === "object") parsed = obj;
+        }
+      } catch (_e) {}
+    }
+    return buildInitialChatsMap(roles, parsed);
+  });
+
+  // Fetch public config and tools data on mount
+  useEffect(() => {
+    if (publicConfig) {
+      if (publicConfig.tools && typeof publicConfig.tools === "object") {
+        setToolsData(publicConfig.tools);
+      }
+      return;
+    }
+    let cancelled = false;
+    const base = resolveApiBaseUrl(apiBaseUrl);
+
+    async function loadConfig() {
+      const configUrl = botKey
+        ? `${base}/api/v1/public/widget/${encodeURIComponent(botKey)}/config`
+        : `${base}/api/v1/public/config`;
+      try {
+        const res = await fetch(configUrl);
+        if (res.ok) {
+          const data = await res.json();
+          if (!cancelled && data && typeof data === "object") {
+            setConfig((prev) => ({
+              ...prev,
+              ...data,
+              ui: { ...prev.ui, ...(data.ui || {}) },
+              roles: Array.isArray(data.roles) && data.roles.length > 0 ? data.roles : prev.roles,
+            }));
+            if (data.tools && typeof data.tools === "object") {
+              setToolsData(data.tools);
+            }
+          }
+        }
+      } catch (err) {
+        console.warn("Could not fetch public config, using defaults:", err);
+      } finally {
+        if (!cancelled) setConfigLoaded(true);
+      }
+
+      if (!botKey) {
+        try {
+          const tRes = await fetch(`${base}/api/v1/public/tools-data`);
+          if (tRes.ok) {
+            const tData = await tRes.json();
+            if (!cancelled && tData && typeof tData === "object") {
+              setToolsData(tData);
+            }
+          }
+        } catch (_err) {}
+      }
+    }
+
+    loadConfig();
+    return () => {
+      cancelled = true;
+    };
+  }, [apiBaseUrl, botKey, publicConfig]);
+
+  // Sync chats map & activeRole whenever config.roles updates
+  useEffect(() => {
+    if (!configLoaded) return;
+    const validIds = new Set(roles.map((r) => r.id));
+    setChats((prev) => {
+      const next = { ...prev };
+      let changed = false;
+      for (const r of roles) {
+        if (!Array.isArray(next[r.id])) {
+          next[r.id] = [];
+          changed = true;
+        }
+      }
+      return changed ? next : prev;
+    });
+    if (!validIds.has(activeRole)) {
+      setActiveRole(defaultRoleId);
+    }
+    if (!hasInteracted && initialScreen === "home" && screen === "chat") {
+      setScreen("home");
+    }
+  }, [configLoaded, roles, defaultRoleId, activeRole, screen, hasInteracted, initialScreen]);
+
+  // Persist chats and activeRole to sessionStorage
+  useEffect(() => {
+    if (!configLoaded) return;
+    if (typeof window !== "undefined" && window.sessionStorage) {
+      try {
+        sessionStorage.setItem(chatsStorageKey, JSON.stringify(chats));
+        sessionStorage.setItem(roleStorageKey, activeRole);
+      } catch (_e) {}
+    }
+  }, [configLoaded, chats, activeRole, chatsStorageKey, roleStorageKey]);
+
+  const currentRoleKey = roles.some((r) => r.id === activeRole)
+    ? activeRole
+    : defaultRoleId;
+  const selectedRole = roles.find((r) => r.id === currentRoleKey) || roles[0];
+
+  const getInitialRoleMessage = (roleId) => {
+    const roleObj = roles.find((r) => r.id === roleId);
+    const baseWelcome = config.welcome_message || DEFAULT_PUBLIC_CONFIG.welcome_message;
+    const text =
+      roleObj && roles.length > 1 && !roleObj.is_default
+        ? `${baseWelcome} (${roleObj.label})`
+        : baseWelcome;
+    const now = new Date();
+    return {
+      id: `welcome-${roleId}`,
+      sender: "bot",
+      text,
+      time: now.toTimeString().slice(0, 5),
+    };
+  };
+
+  const rawRoleMessages = chats[currentRoleKey] || [];
+  const messages =
+    rawRoleMessages.length > 0
+      ? rawRoleMessages
+      : [getInitialRoleMessage(currentRoleKey)];
+
+  // Smart Trigger: Auto-expand teaser when chat is closed (only in morphing_pill mode)
+  useEffect(() => {
+    if (isOpen || hasInteracted || ui.launcher_style !== "morphing_pill") {
+      setIsTeaserActive(false);
+      return;
+    }
+
+    let collapseTimer = null;
+    const initialTimer = setTimeout(() => {
+      setIsTeaserActive(true);
+      collapseTimer = setTimeout(() => setIsTeaserActive(false), 4000);
+    }, 2000);
+
+    const periodicTimer = setInterval(() => {
+      setIsTeaserActive(true);
+      collapseTimer = setTimeout(() => setIsTeaserActive(false), 4000);
+    }, 15000);
+
+    return () => {
+      clearTimeout(initialTimer);
+      if (collapseTimer) clearTimeout(collapseTimer);
+      clearInterval(periodicTimer);
+    };
+  }, [isOpen, hasInteracted, ui.launcher_style]);
+
+  const chatEndRef = useRef(null);
+  const maxChars = Number(config.max_message_length) || 400;
+
+  useEffect(() => {
+    if (screen === "chat" && isOpen) {
+      chatEndRef.current?.scrollIntoView({ behavior: "smooth" });
+    }
+  }, [messages, screen, isOpen, isTyping]);
+
+  const getCurrentTime = () => new Date().toTimeString().slice(0, 5);
+
+  const handleSelectRole = (role) => {
+    const roleId = role.id;
+    setHasInteracted(true);
+    setActiveRole(roleId);
+    setScreen("chat");
+
+    setChats((prev) => {
+      const existing = prev[roleId] || [];
+      if (existing.length > 0) return prev;
+      return {
+        ...prev,
+        [roleId]: [getInitialRoleMessage(roleId)],
+      };
+    });
+  };
+
+  const handleSwitchRole = () => {
+    setScreen("home");
+  };
+
+  const sendText = async (rawText) => {
+    const trimmed = (rawText || "").trim();
+    if (!trimmed) return;
+    setHasInteracted(true);
+    setShowFaqModal(false);
+
+    const targetRole = screen === "home" ? defaultRoleId : currentRoleKey;
+
+    if (screen === "home") {
+      setActiveRole(defaultRoleId);
+      setScreen("chat");
+    }
+
+    const userMsg = {
+      id: `user-${Date.now()}`,
+      sender: "user",
+      text: trimmed,
+      time: getCurrentTime(),
+    };
+
+    const currentThread =
+      chats[targetRole] && chats[targetRole].length > 0
+        ? chats[targetRole]
+        : [getInitialRoleMessage(targetRole)];
+
+    const updatedThread = [...currentThread, userMsg];
+
+    setChats((prev) => ({
+      ...prev,
+      [targetRole]: updatedThread,
+    }));
+    setInputValue("");
+    setIsTyping(true);
+
+    const botMsgId = `bot-${Date.now()}`;
+    let targetText = "";
+    let displayedText = "";
+    let botMsgCreated = false;
+    let detectedModel = "";
+    let detectedTools = [];
+    let isDone = false;
+    let tickerTimer = null;
+
+    const updateBotMessage = (text, model, tools) => {
+      if (!botMsgCreated) {
+        botMsgCreated = true;
+        setIsTyping(false);
+      }
+      setChats((prev) => {
+        const thread = prev[targetRole] || updatedThread;
+        const exists = thread.some((msg) => msg.id === botMsgId);
+        if (!exists) {
+          return {
+            ...prev,
+            [targetRole]: [
+              ...thread,
+              {
+                id: botMsgId,
+                sender: "bot",
+                text,
+                time: getCurrentTime(),
+                model,
+                tools,
+              },
+            ],
+          };
+        }
+        return {
+          ...prev,
+          [targetRole]: thread.map((msg) =>
+            msg.id === botMsgId ? { ...msg, text, model, tools } : msg
+          ),
+        };
+      });
+    };
+
+    const tick = () => {
+      if (displayedText.length < targetText.length) {
+        const remaining = targetText.length - displayedText.length;
+        let step = 1;
+        if (remaining > 120) step = 7;
+        else if (remaining > 60) step = 4;
+        else if (remaining > 25) step = 2;
+
+        displayedText = targetText.slice(0, displayedText.length + step);
+        updateBotMessage(displayedText, detectedModel, detectedTools);
+      } else if (isDone) {
+        if (tickerTimer) {
+          clearInterval(tickerTimer);
+          tickerTimer = null;
+        }
+        setIsTyping(false);
+      }
+    };
+
+    const handleChunk = (token, chunkModel, chunkTools) => {
+      if (!token) return;
+      setIsTyping(false);
+      targetText += token;
+      if (chunkModel) detectedModel = chunkModel;
+      if (Array.isArray(chunkTools) && chunkTools.length > 0) {
+        detectedTools = Array.from(new Set([...detectedTools, ...chunkTools]));
+      }
+      if (!tickerTimer) {
+        if (displayedText.length === 0 && targetText.length > 0) {
+          const initStep = Math.min(2, targetText.length);
+          displayedText = targetText.slice(0, initStep);
+          updateBotMessage(displayedText, detectedModel, detectedTools);
+        }
+        tickerTimer = setInterval(tick, 16);
+      }
+    };
+
+    try {
+      let replyResult;
+      const apiHistory = currentThread.slice(-8).map((m) => ({
+        role: m.sender === "user" ? "user" : "assistant",
+        content: m.text || "",
+      }));
+
+      if (onSendMessage) {
+        replyResult = await onSendMessage(trimmed, targetRole, language, handleChunk, apiHistory);
+      } else {
+        await new Promise((res) => setTimeout(res, 250));
+        const demoReply = `Thank you for reaching out to ${config.company_name}. Please connect the backend API to enable live responses.`;
+        for (let i = 0; i < demoReply.length; i += 5) {
+          handleChunk(demoReply.slice(i, i + 5));
+          await new Promise((res) => setTimeout(res, 15));
+        }
+      }
+
+      isDone = true;
+      const replyText = typeof replyResult === "object" ? replyResult.text : replyResult;
+      const replyModel =
+        typeof replyResult === "object" && replyResult.model ? replyResult.model : detectedModel;
+      const replyTools =
+        typeof replyResult === "object" && Array.isArray(replyResult.tools)
+          ? replyResult.tools
+          : detectedTools;
+
+      if (replyText && replyText.length > targetText.length) {
+        targetText = replyText;
+      }
+      if (replyModel) detectedModel = replyModel;
+      if (replyTools.length > 0) detectedTools = replyTools;
+
+      while (displayedText.length < targetText.length) {
+        await new Promise((res) => setTimeout(res, 12));
+        const rem = targetText.length - displayedText.length;
+        const s = Math.min(rem, Math.max(4, Math.ceil(rem / 4)));
+        displayedText = targetText.slice(0, displayedText.length + s);
+        updateBotMessage(displayedText, detectedModel, detectedTools);
+      }
+      updateBotMessage(targetText, detectedModel, detectedTools);
+    } catch (_err) {
+      if (!botMsgCreated) {
+        setChats((prev) => {
+          const thread = prev[targetRole] || updatedThread;
+          return {
+            ...prev,
+            [targetRole]: [
+              ...thread,
+              {
+                id: `err-${Date.now()}`,
+                sender: "bot",
+                text: `Connection issue while reaching ${config.bot_name}. Please try again in a moment.`,
+                time: getCurrentTime(),
+              },
+            ],
+          };
+        });
+      }
+    } finally {
+      isDone = true;
+      if (tickerTimer) {
+        clearInterval(tickerTimer);
+        tickerTimer = null;
+      }
+      setIsTyping(false);
+    }
+  };
+
+  const handleSend = async (e) => {
+    if (e) e.preventDefault();
+    await sendText(inputValue);
+  };
+
+  const rootStyle = {
+    "--cb-primary": ui.primary_color,
+    "--cb-accent": ui.accent_color,
+    "--cb-bg": ui.bg_color,
+    "--cb-surface": ui.surface_color,
+    "--cb-text": ui.text_color,
+    "--cb-width": `${ui.window_width_px || 380}px`,
+    "--cb-height": `${ui.window_height_px || 580}px`,
+    "--cb-radius": `${ui.border_radius_px ?? 16}px`,
+  };
+
+  const positionClass = ui.position === "bottom-left" ? "bm-pos-left" : "bm-pos-right";
+  const launcherStyleClass =
+    ui.launcher_style === "circle_only"
+      ? "bm-launcher-circle"
+      : ui.launcher_style === "pill_static"
+      ? "bm-launcher-pill-static"
+      : "bm-launcher-morphing";
+
+  const botInitials = (config.bot_name || "AI")
+    .split(/\s+/)
+    .slice(0, 2)
+    .map((w) => w[0]?.toUpperCase() || "")
+    .join("");
+
+  return (
+    <div className={`bm-widget-root ${positionClass}`} style={rootStyle}>
+      {isOpen && (
+        <div className="bm-widget-container" role="dialog" aria-label={config.bot_name}>
+          <div className={`bm-header ${screen === "home" ? "bm-header-home" : "bm-header-chat"}`}>
+            <div className="bm-header-top">
+              <div className="bm-bot-identity">
+                <div className="bm-bot-avatar">
+                  <BotAvatarLogo logoUrl={ui.logo_data_url} alt={config.bot_name} size={28} />
+                  <span className="bm-status-dot" />
+                </div>
+                <div>
+                  <span className="bm-bot-name">{config.bot_name}</span>
+                  {screen === "chat" && showRoleSelector && (
+                    <div className="bm-header-role-subtitle">{selectedRole.label}</div>
+                  )}
+                  {screen === "home" && config.tagline && (
+                    <div className="bm-header-role-subtitle">{config.tagline}</div>
+                  )}
+                </div>
+              </div>
+
+              <div className="bm-header-controls">
+                {screen === "chat" && (
+                  <button
+                    type="button"
+                    className="bm-close-hdr-btn"
+                    onClick={() => {
+                      setHasInteracted(true);
+                      setShowFaqModal(false);
+                      setScreen("home");
+                    }}
+                    title={showRoleSelector ? "Switch Role" : "Back to Home"}
+                    aria-label="Back to Home"
+                  >
+                    <svg
+                      width="14"
+                      height="14"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="2.2"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      aria-hidden="true"
+                    >
+                      <path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" />
+                      <polyline points="9 22 9 12 15 12 15 22" />
+                    </svg>
+                  </button>
+                )}
+                <button
+                  type="button"
+                  className="bm-close-hdr-btn"
+                  onClick={() => setIsOpen(false)}
+                  aria-label={`Close ${config.bot_name}`}
+                >
+                  ✕
+                </button>
+              </div>
+            </div>
+
+            {screen === "chat" && showRoleSelector && (
+              <div className="bm-active-role-bar">
+                <div className="bm-role-nav-pills">
+                  {roles.map((r) => (
+                    <button
+                      key={r.id}
+                      type="button"
+                      className={`bm-role-nav-pill ${currentRoleKey === r.id ? "active" : ""}`}
+                      onClick={() => {
+                        setActiveRole(r.id);
+                        setChats((prev) => {
+                          if (prev[r.id] && prev[r.id].length > 0) return prev;
+                          return {
+                            ...prev,
+                            [r.id]: [getInitialRoleMessage(r.id)],
+                          };
+                        });
+                      }}
+                    >
+                      {r.label}
+                    </button>
+                  ))}
+                </div>
+                <span
+                  className="bm-header-change-role-link"
+                  onClick={handleSwitchRole}
+                  title="Return to role selection"
+                >
+                  ‹ Change Role
+                </span>
+              </div>
+            )}
+          </div>
+
+          <div className="bm-stage">
+            {screen === "home" ? (
+              <div className="bm-body-home">
+              <div className="bm-welcome-card">
+                <div className="bm-welcome-top">
+                  <div className="bm-badge-bm">
+                    {ui.logo_data_url ? (
+                      <BotAvatarLogo logoUrl={ui.logo_data_url} alt={config.bot_name} size={24} />
+                    ) : (
+                      botInitials || "AI"
+                    )}
+                  </div>
+                  <div className="bm-welcome-title">{config.welcome_message}</div>
+                </div>
+                {config.tagline && <div className="bm-welcome-sub">{config.tagline}</div>}
+              </div>
+
+              {showRoleSelector ? (
+                <>
+                  <div className="bm-section-label">
+                    <span>CHOOSE YOUR ROLE</span>
+                  </div>
+
+                  <div className="bm-role-list">
+                    {roles.map((role) => (
+                      <div
+                        key={role.id}
+                        className="bm-role-card"
+                        onClick={() => handleSelectRole(role)}
+                        role="button"
+                        tabIndex={0}
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter" || e.key === " ") {
+                            handleSelectRole(role);
+                          }
+                        }}
+                      >
+                        <div className="bm-role-icon icon-generic">
+                          <ChatSparkleLogo size={18} />
+                        </div>
+                        <div className="bm-role-info">
+                          <div className="bm-role-head">
+                            <span className="bm-role-name">{role.label}</span>
+                            <span className="bm-role-cta">Chat →</span>
+                          </div>
+                          {role.subtitle && <div className="bm-role-desc">{role.subtitle}</div>}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </>
+              ) : (
+                Array.isArray(config.suggested_questions) &&
+                config.suggested_questions.length > 0 && (
+                  <>
+                    <div className="bm-section-label">
+                      <span>FREQUENTLY ASKED QUESTIONS</span>
+                    </div>
+
+                    <div className="bm-role-list">
+                      {config.suggested_questions.slice(0, 5).map((q, idx) => (
+                        <div
+                          key={idx}
+                          className="bm-role-card"
+                          onClick={() => {
+                            setHasInteracted(true);
+                            sendText(q);
+                          }}
+                          role="button"
+                          tabIndex={0}
+                          onKeyDown={(e) => {
+                            if (e.key === "Enter" || e.key === " ") {
+                              setHasInteracted(true);
+                              sendText(q);
+                            }
+                          }}
+                        >
+                          <div className="bm-role-icon icon-generic">
+                            <ChatSparkleLogo size={16} />
+                          </div>
+                          <div className="bm-role-info">
+                            <div className="bm-role-head">
+                              <span className="bm-role-name">{q}</span>
+                              <span className="bm-role-cta">Ask →</span>
+                            </div>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </>
+                )
+              )}
+            </div>
+          ) : (
+            <div className={`bm-body-chat ${showFaqModal ? "is-blurred" : ""}`}>
+              {messages.map((msg) =>
+                msg.sender === "bot" ? (
+                  <div key={msg.id} className="bm-msg-row bm-bot">
+                    <div className="bm-msg-avatar">
+                      <BotAvatarLogo logoUrl={ui.logo_data_url} alt={config.bot_name} size={18} />
+                    </div>
+                    <div className="bm-msg-bubble">
+                      <FormattedBotMessage
+                        text={msg.text}
+                        tools={msg.tools}
+                        toolsData={toolsData}
+                        companyName={config.company_name}
+                      />
+                      <div className="bm-msg-meta-row">
+                        <span className="bm-msg-time">{msg.time}</span>
+                      </div>
+                    </div>
+                  </div>
+                ) : (
+                  <div key={msg.id} className="bm-msg-row bm-user">
+                    <div className="bm-msg-bubble">
+                      <p className="bm-msg-paragraph">{msg.text}</p>
+                      <div className="bm-msg-meta-row">
+                        <span className="bm-msg-time">{msg.time}</span>
+                      </div>
+                    </div>
+                  </div>
+                )
+              )}
+
+              {isTyping && (
+                <div className="bm-msg-row bm-bot">
+                  <div className="bm-msg-avatar">
+                    <BotAvatarLogo logoUrl={ui.logo_data_url} alt={config.bot_name} size={18} />
+                  </div>
+                  <div className="bm-msg-bubble bm-typing-bubble">
+                    <span className="bm-dot" />
+                    <span className="bm-dot" />
+                    <span className="bm-dot" />
+                  </div>
+                </div>
+              )}
+
+              <div ref={chatEndRef} />
+            </div>
+          )}
+
+            {screen === "chat" && showFaqModal && Array.isArray(config.suggested_questions) && config.suggested_questions.length > 0 && (
+              <div className="bm-faq-popover" role="dialog" aria-label="Frequently Asked Questions">
+                <div className="bm-faq-popover-head">
+                  <span>FREQUENTLY ASKED QUESTIONS</span>
+                  <button
+                    type="button"
+                    className="bm-faq-popover-close"
+                    onClick={() => setShowFaqModal(false)}
+                    aria-label="Close FAQs"
+                  >
+                    ✕
+                  </button>
+                </div>
+                <div className="bm-faq-popover-list">
+                  {config.suggested_questions.slice(0, 5).map((q, idx) => (
+                    <button
+                      key={idx}
+                      type="button"
+                      className="bm-role-card"
+                      onClick={() => {
+                        setHasInteracted(true);
+                        sendText(q);
+                      }}
+                    >
+                      <div className="bm-role-icon icon-generic">
+                        <ChatSparkleLogo size={16} />
+                      </div>
+                      <div className="bm-role-info">
+                        <div className="bm-role-head">
+                          <span className="bm-role-name">{q}</span>
+                          <span className="bm-role-cta">Ask →</span>
+                        </div>
+                      </div>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
+
+          {screen === "chat" &&
+            rawRoleMessages.length === 0 &&
+            Array.isArray(config.suggested_questions) &&
+            config.suggested_questions.length > 0 && (
+              <div className="bm-suggested-chips">
+                {config.suggested_questions.map((q, idx) => (
+                  <button
+                    key={idx}
+                    type="button"
+                    className="bm-suggested-chip"
+                    onClick={() => sendText(q)}
+                  >
+                    {q}
+                  </button>
+                ))}
+              </div>
+            )}
+
+          <div className="bm-footer">
+            <form className="bm-input-row" onSubmit={handleSend}>
+              {screen === "chat" && Array.isArray(config.suggested_questions) && config.suggested_questions.length > 0 && (
+                <button
+                  type="button"
+                  className={`bm-faq-btn ${showFaqModal ? "active" : ""}`}
+                  onClick={() => setShowFaqModal((prev) => !prev)}
+                  title="Quick FAQs"
+                  aria-label="Toggle Quick FAQs"
+                >
+                  <svg
+                    width="14"
+                    height="14"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="2.1"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    aria-hidden="true"
+                  >
+                    <circle cx="12" cy="12" r="10" />
+                    <path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3" />
+                    <line x1="12" y1="17" x2="12.01" y2="17" />
+                  </svg>
+                  <span>FAQs</span>
+                </button>
+              )}
+              <div className="bm-input-box">
+                <input
+                  type="text"
+                  maxLength={maxChars}
+                  value={inputValue}
+                  onChange={(e) => setInputValue(e.target.value)}
+                  placeholder={config.placeholder_text || "Ask a question..."}
+                />
+              </div>
+              <button
+                type="submit"
+                className={`bm-send-btn ${
+                  inputValue.trim().length > 0 || screen === "chat" ? "bm-send-active" : ""
+                }`}
+                aria-label="Send message"
+              >
+                <svg
+                  width="17"
+                  height="17"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2.3"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                >
+                  <line x1="22" y1="2" x2="11" y2="13" />
+                  <polygon points="22 2 15 22 11 13 2 9 22 2" />
+                </svg>
+              </button>
+            </form>
+          </div>
+        </div>
+      )}
+
+      <button
+        type="button"
+        className={`bm-launcher-btn ${launcherStyleClass} ${isOpen ? "is-open" : ""} ${
+          isTeaserActive ? "is-expanded" : ""
+        }`}
+        onClick={() => {
+          setHasInteracted(true);
+          setIsOpen((prev) => !prev);
+        }}
+        onMouseEnter={() => setHasInteracted(true)}
+        onFocus={() => setHasInteracted(true)}
+        aria-label={isOpen ? `Close ${config.bot_name}` : `Open ${config.bot_name}`}
+        title={ui.launcher_text || config.bot_name}
+      >
+        {isOpen ? (
+          <svg
+            width="24"
+            height="24"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2.5"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          >
+            <line x1="18" y1="6" x2="6" y2="18" />
+            <line x1="6" y1="6" x2="18" y2="18" />
+          </svg>
+        ) : (
+          <>
+            <span className="bm-launcher-icon-wrap">
+              <BotAvatarLogo logoUrl={ui.logo_data_url} alt={config.bot_name} size={24} />
+              <span className="bm-launcher-badge-dot" title="AI Assistant Online" />
+            </span>
+            <span className="bm-launcher-label">
+              <span className="bm-launcher-text">{ui.launcher_text || config.bot_name}</span>
+              <SparkleIcon size={14} color="var(--cb-accent)" className="bm-launcher-sparkle" />
+            </span>
+          </>
+        )}
+      </button>
+    </div>
+  );
+}
+
+export default ChatbotWidget;

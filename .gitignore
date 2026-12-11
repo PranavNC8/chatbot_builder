@@ -1,0 +1,19 @@
+# Dependencies & virtualenvs
+node_modules/
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+
+# Build artifacts
+dist/
+builder_dashboard/dist/
+template/widget/dist/
+
+# Secrets & local state
+.env
+builder_backend/.env
+*.db
+*.sqlite
+workspaces/
+
