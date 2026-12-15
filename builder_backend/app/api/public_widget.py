@@ -14,6 +14,7 @@ from app.core.database import get_db
 from app.core.security import decrypt_env_secrets
 from app.models.db_models import Project
 from app.services.chat_history_logger import extract_client_ip
+from app.services.kb_service import get_workspace_faqs
 from app.services.workspace_manager import _get_bot_config_class
 
 router = APIRouter(prefix="/api/v1/public/widget/{bot_key}", tags=["Public Widget"])
@@ -111,6 +112,15 @@ def get_public_widget_config(
     cfg = bot_cfg_cls.model_validate(project.config_json)
     payload = cfg.to_public_config()
     payload["tools"] = cfg.tools.model_dump()
+    faqs = get_workspace_faqs(project.id)
+    payload["faq_items"] = [
+        {
+            "question": str(item.get("question", "")).strip(),
+            "role": str(item.get("role", "all") or "all").strip().lower(),
+        }
+        for item in faqs
+        if str(item.get("question", "")).strip()
+    ]
     return JSONResponse(
         content=payload,
         headers={"Cache-Control": "no-store, max-age=0"},

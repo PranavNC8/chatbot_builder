@@ -43,6 +43,25 @@ PROVIDER_SECRET_KEYS: Dict[str, str] = {
 }
 
 
+def _format_llm_error(
+    provider: str,
+    model: str,
+    exc: Exception,
+    secrets: Dict[str, str],
+) -> str:
+    raw = str(getattr(exc, "message", None) or exc or type(exc).__name__)
+    clean = " ".join(raw.split())
+    for val in (secrets or {}).values():
+        if isinstance(val, str) and len(val.strip()) >= 6:
+            clean = clean.replace(val.strip(), "***")
+    status_code = getattr(exc, "status_code", None)
+    if status_code and str(status_code) not in clean:
+        clean = f"HTTP {status_code}: {clean}"
+    if len(clean) > 240:
+        clean = clean[:237] + "..."
+    return f"LLM Error ({provider} / {model}): {clean}. Check Tab 5 → LLM Providers & Routing."
+
+
 def _resolve_preview_endpoints(cfg: Any, secrets: Dict[str, str]) -> List[Dict[str, str]]:
     routing = cfg.llm_routing
 
@@ -326,7 +345,11 @@ def stream_project_chat(
             rag_chunks_used: int = 0,
             fallback_triggered: bool = False,
             turn_status: str = "success",
+            error_detail: str = "",
         ) -> None:
+            # Exclude Studio Preview traffic from analytics & chat_logs/
+            if source != "public_widget":
+                return
             try:
                 log_chat_turn(
                     project_id=project.id,
@@ -344,6 +367,7 @@ def stream_project_chat(
                     rag_chunks_used=rag_chunks_used,
                     fallback_triggered=fallback_triggered,
                     status=turn_status,
+                    error_detail=error_detail,
                 )
             except Exception as log_exc:
                 logger.warning("Failed to log chat turn for %s: %s", project.id, log_exc)
@@ -444,16 +468,40 @@ def stream_project_chat(
         endpoints = _resolve_preview_endpoints(cfg, secrets)
         if not endpoints:
             logger.error(
-                "Preview chat blocked for project %s: no valid LLM API key/endpoint configured (enable_fallback=%s).",
+                "Chat blocked for project %s (source=%s): no valid LLM API key/endpoint configured (enable_fallback=%s).",
                 project.id,
+                source,
                 cfg.llm_routing.enable_fallback,
             )
-            missing_key_msg = "Please provide an LLM key in LLM Providers & Routing to enable AI responses."
-            yield f"event: error\ndata: {json.dumps({'error': 'missing_api_key', 'message': 'No LLM endpoint configured'})}\n\n"
-            yield f"event: token\ndata: {json.dumps({'text': missing_key_msg})}\n\n"
-            yield f"event: done\ndata: {json.dumps({'model': 'missing_api_key', 'role': active_role})}\n\n"
+            primary = cfg.llm_routing.primary
+            if source == "studio_preview":
+                missing_key_msg = (
+                    f"LLM Error ({primary.provider} / {primary.model}): Missing API key. "
+                    "Add your API key in Tab 5 → LLM Providers & Routing."
+                )
+                yield f"event: error\ndata: {json.dumps({'error': 'missing_api_key', 'message': missing_key_msg})}\n\n"
+                yield f"event: token\ndata: {json.dumps({'text': missing_key_msg})}\n\n"
+                yield f"event: done\ndata: {json.dumps({'model': 'missing_api_key', 'role': active_role})}\n\n"
+            else:
+                friendly_msg = (
+                    cfg.identity.fallback_error_message
+                    or "I'm having trouble connecting right now. Please try again in a moment."
+                )
+                _record(
+                    friendly_msg,
+                    "llm",
+                    primary.provider,
+                    primary.model,
+                    fallback_triggered=False,
+                    turn_status="error",
+                    error_detail="Missing API key or endpoint configuration for primary model",
+                )
+                yield f"event: error\ndata: {json.dumps({'error': 'missing_api_key', 'message': friendly_msg})}\n\n"
+                yield f"event: token\ndata: {json.dumps({'text': friendly_msg})}\n\n"
+                yield f"event: done\ndata: {json.dumps({'model': 'fallback', 'role': active_role})}\n\n"
             return
 
+        error_details: List[str] = []
         for idx, ep in enumerate(endpoints):
             yielded_tokens = False
             collected_chunks: List[str] = []
@@ -483,6 +531,9 @@ def stream_project_chat(
                             yield f"event: token\ndata: {json.dumps({'text': tok})}\n\n"
                 if not yielded_tokens:
                     logger.warning("LLM endpoint %s:%s returned empty stream; trying fallback.", ep["provider"], ep["model"])
+                    error_details.append(
+                        f"LLM Error ({ep['provider']} / {ep['model']}): Provider returned an empty response stream. Check Tab 5 → LLM Providers & Routing."
+                    )
                     continue
                 model_tag = f"{ep['provider']}:{ep['model']}"
                 _record(
@@ -497,29 +548,55 @@ def stream_project_chat(
                 return
             except Exception as exc:
                 logger.error(
-                    "Preview LLM endpoint %s:%s failed for project %s: %s",
+                    "LLM endpoint %s:%s failed for project %s (source=%s): %s",
                     ep["provider"],
                     ep["model"],
                     project.id,
+                    source,
                     exc,
                     exc_info=True,
                 )
+                diag_msg = _format_llm_error(ep["provider"], ep["model"], exc, secrets)
+                error_details.append(diag_msg)
                 if yielded_tokens:
                     err_model_tag = f"{ep['provider']}:{ep['model']}"
-                    _record("".join(collected_chunks), "llm", ep["provider"], ep["model"], fallback_triggered=idx > 0, turn_status="error")
-                    yield f"event: error\ndata: {json.dumps({'error': 'mid_stream_failure', 'message': 'Stream interrupted'})}\n\n"
+                    _record(
+                        "".join(collected_chunks),
+                        "llm",
+                        ep["provider"],
+                        ep["model"],
+                        fallback_triggered=idx > 0,
+                        turn_status="error",
+                        error_detail=diag_msg,
+                    )
+                    err_payload = diag_msg if source == "studio_preview" else "Stream interrupted"
+                    yield f"event: error\ndata: {json.dumps({'error': 'mid_stream_failure', 'message': err_payload})}\n\n"
                     yield f"event: done\ndata: {json.dumps({'model': err_model_tag, 'role': active_role})}\n\n"
                     return
                 continue
 
-        friendly_msg = (
-            cfg.identity.fallback_error_message
-            or "I'm sorry, I'm having trouble responding right now. Please try again in a moment."
-        )
-        _record(friendly_msg, "llm", "none", "fallback", fallback_triggered=True, turn_status="error")
-        yield f"event: error\ndata: {json.dumps({'error': 'all_models_failed', 'message': 'All configured endpoints failed'})}\n\n"
-        yield f"event: token\ndata: {json.dumps({'text': friendly_msg})}\n\n"
-        yield f"event: done\ndata: {json.dumps({'model': 'fallback', 'role': active_role})}\n\n"
+        combined_diag = " | ".join(error_details) if error_details else "All configured LLM endpoints failed."
+        if source == "studio_preview":
+            yield f"event: error\ndata: {json.dumps({'error': 'all_models_failed', 'message': combined_diag})}\n\n"
+            yield f"event: token\ndata: {json.dumps({'text': combined_diag})}\n\n"
+            yield f"event: done\ndata: {json.dumps({'model': 'error', 'role': active_role})}\n\n"
+        else:
+            friendly_msg = (
+                cfg.identity.fallback_error_message
+                or "I'm having trouble connecting right now. Please try again in a moment."
+            )
+            _record(
+                friendly_msg,
+                "llm",
+                "none",
+                "fallback",
+                fallback_triggered=True,
+                turn_status="error",
+                error_detail=combined_diag,
+            )
+            yield f"event: error\ndata: {json.dumps({'error': 'all_models_failed', 'message': friendly_msg})}\n\n"
+            yield f"event: token\ndata: {json.dumps({'text': friendly_msg})}\n\n"
+            yield f"event: done\ndata: {json.dumps({'model': 'fallback', 'role': active_role})}\n\n"
 
     return StreamingResponse(
         event_generator(),

@@ -129,6 +129,7 @@ def log_chat_turn(
     top_sources: Optional[List[str]] = None,
     fallback_triggered: bool = False,
     status: str = "success",
+    error_detail: str = "",
 ) -> str:
     sanitized_ip = sanitize_ip_for_filename(client_ip)
     now_iso = _utc_now_iso()
@@ -165,6 +166,8 @@ def log_chat_turn(
             "fallback_triggered": bool(fallback_triggered),
             "status": status,
         }
+        if error_detail:
+            turn_entry["error_detail"] = error_detail
         messages.append(turn_entry)
 
         total_turns = int(summary.get("total_turns", 0)) + 1
@@ -202,6 +205,8 @@ def list_chat_sessions(project_id: str) -> List[Dict[str, Any]]:
     for p in logs_dir.glob("*.json"):
         try:
             data = json.loads(p.read_text(encoding="utf-8"))
+            if data.get("source") != "public_widget":
+                continue
             msgs = data.get("messages") if isinstance(data.get("messages"), list) else []
             first_q = msgs[0].get("user_message", "") if msgs else ""
             providers = [m.get("provider", "") for m in msgs if m.get("resolution_source") == "llm" and m.get("provider")]
@@ -263,6 +268,9 @@ def aggregate_analytics(project_id: str, days: str = "30") -> Dict[str, Any]:
         try:
             data = json.loads(p.read_text(encoding="utf-8"))
         except Exception:
+            continue
+
+        if data.get("source") != "public_widget":
             continue
 
         msgs = data.get("messages") if isinstance(data.get("messages"), list) else []

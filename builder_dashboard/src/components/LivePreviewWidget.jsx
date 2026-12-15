@@ -600,7 +600,7 @@ export default function LivePreviewWidget({
   const cssVars = {
     "--cb-primary": ui.primary_color || "#1D4ED8",
     "--cb-accent": ui.accent_color || "#10B981",
-    "--cb-bg": ui.bg_color || "#FFFFFF",
+    "--cb-bg": ui.bg_color || ui.background_color || "#FFFFFF",
     "--cb-surface": ui.surface_color || "#F8FAFC",
     "--cb-text": ui.text_color || "#0F172A",
     "--cb-width": `${ui.window_width_px || 380}px`,

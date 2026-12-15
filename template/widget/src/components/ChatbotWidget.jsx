@@ -8,6 +8,7 @@ const DEFAULT_PUBLIC_CONFIG = {
   welcome_message: "Hi! How can I help you today?",
   placeholder_text: "Ask a question...",
   suggested_questions: [],
+  faq_items: [],
   max_message_length: 400,
   ui: {
     primary_color: "#1D4ED8",
@@ -746,15 +747,39 @@ export function ChatbotWidget({
   };
 
   const rootStyle = {
-    "--cb-primary": ui.primary_color,
-    "--cb-accent": ui.accent_color,
-    "--cb-bg": ui.bg_color,
-    "--cb-surface": ui.surface_color,
-    "--cb-text": ui.text_color,
+    "--cb-primary": ui.primary_color || "#1D4ED8",
+    "--cb-accent": ui.accent_color || "#10B981",
+    "--cb-bg": ui.bg_color || ui.background_color || "#FFFFFF",
+    "--cb-surface": ui.surface_color || "#F8FAFC",
+    "--cb-text": ui.text_color || "#0F172A",
     "--cb-width": `${ui.window_width_px || 380}px`,
     "--cb-height": `${ui.window_height_px || 580}px`,
     "--cb-radius": `${ui.border_radius_px ?? 16}px`,
   };
+
+  const roleFilteredFaqs = (Array.isArray(config.faq_items) ? config.faq_items : [])
+    .filter((f) => {
+      const q = String(f?.question || "").trim();
+      if (!q) return false;
+      if (!showRoleSelector) return true;
+      const r = String(f?.role || "all").trim().toLowerCase();
+      return r === "all" || r === currentRoleKey.toLowerCase();
+    })
+    .map((f) => String(f.question).trim());
+
+  const cleanedSuggested = Array.isArray(config.suggested_questions)
+    ? config.suggested_questions.map((q) => String(q || "").trim()).filter(Boolean).slice(0, 5)
+    : [];
+
+  const faqQuestions =
+    roleFilteredFaqs.length > 0
+      ? roleFilteredFaqs.slice(0, 5)
+      : cleanedSuggested.length > 0
+        ? cleanedSuggested
+        : [
+            "What services or features do you offer?",
+            "How can I contact customer support?",
+          ];
 
   const positionClass = ui.position === "bottom-left" ? "bm-pos-left" : "bm-pos-right";
   const launcherStyleClass =
@@ -918,45 +943,42 @@ export function ChatbotWidget({
                   </div>
                 </>
               ) : (
-                Array.isArray(config.suggested_questions) &&
-                config.suggested_questions.length > 0 && (
-                  <>
-                    <div className="bm-section-label">
-                      <span>FREQUENTLY ASKED QUESTIONS</span>
-                    </div>
+                <>
+                  <div className="bm-section-label">
+                    <span>FREQUENTLY ASKED QUESTIONS</span>
+                  </div>
 
-                    <div className="bm-role-list">
-                      {config.suggested_questions.slice(0, 5).map((q, idx) => (
-                        <div
-                          key={idx}
-                          className="bm-role-card"
-                          onClick={() => {
+                  <div className="bm-role-list">
+                    {faqQuestions.map((q, idx) => (
+                      <div
+                        key={idx}
+                        className="bm-role-card"
+                        onClick={() => {
+                          setHasInteracted(true);
+                          sendText(q);
+                        }}
+                        role="button"
+                        tabIndex={0}
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter" || e.key === " ") {
                             setHasInteracted(true);
                             sendText(q);
-                          }}
-                          role="button"
-                          tabIndex={0}
-                          onKeyDown={(e) => {
-                            if (e.key === "Enter" || e.key === " ") {
-                              setHasInteracted(true);
-                              sendText(q);
-                            }
-                          }}
-                        >
-                          <div className="bm-role-icon icon-generic">
-                            <ChatSparkleLogo size={16} />
-                          </div>
-                          <div className="bm-role-info">
-                            <div className="bm-role-head">
-                              <span className="bm-role-name">{q}</span>
-                              <span className="bm-role-cta">Ask →</span>
-                            </div>
+                          }
+                        }}
+                      >
+                        <div className="bm-role-icon icon-generic">
+                          <ChatSparkleLogo size={16} />
+                        </div>
+                        <div className="bm-role-info">
+                          <div className="bm-role-head">
+                            <span className="bm-role-name">{q}</span>
+                            <span className="bm-role-cta">Ask →</span>
                           </div>
                         </div>
-                      ))}
-                    </div>
-                  </>
-                )
+                      </div>
+                    ))}
+                  </div>
+                </>
               )}
             </div>
           ) : (
@@ -1008,7 +1030,7 @@ export function ChatbotWidget({
             </div>
           )}
 
-            {screen === "chat" && showFaqModal && Array.isArray(config.suggested_questions) && config.suggested_questions.length > 0 && (
+            {screen === "chat" && showFaqModal && faqQuestions.length > 0 && (
               <div className="bm-faq-popover" role="dialog" aria-label="Frequently Asked Questions">
                 <div className="bm-faq-popover-head">
                   <span>FREQUENTLY ASKED QUESTIONS</span>
@@ -1022,7 +1044,7 @@ export function ChatbotWidget({
                   </button>
                 </div>
                 <div className="bm-faq-popover-list">
-                  {config.suggested_questions.slice(0, 5).map((q, idx) => (
+                  {faqQuestions.map((q, idx) => (
                     <button
                       key={idx}
                       type="button"
@@ -1050,10 +1072,10 @@ export function ChatbotWidget({
 
           {screen === "chat" &&
             rawRoleMessages.length === 0 &&
-            Array.isArray(config.suggested_questions) &&
-            config.suggested_questions.length > 0 && (
+            !showRoleSelector &&
+            cleanedSuggested.length > 0 && (
               <div className="bm-suggested-chips">
-                {config.suggested_questions.map((q, idx) => (
+                {cleanedSuggested.map((q, idx) => (
                   <button
                     key={idx}
                     type="button"
@@ -1068,7 +1090,7 @@ export function ChatbotWidget({
 
           <div className="bm-footer">
             <form className="bm-input-row" onSubmit={handleSend}>
-              {screen === "chat" && Array.isArray(config.suggested_questions) && config.suggested_questions.length > 0 && (
+              {screen === "chat" && faqQuestions.length > 0 && (
                 <button
                   type="button"
                   className={`bm-faq-btn ${showFaqModal ? "active" : ""}`}
