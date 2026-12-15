@@ -310,6 +310,18 @@ def aggregate_analytics(project_id: str, days: str = "30") -> Dict[str, Any]:
                 if res_src == "llm":
                     bucket["llm_responses"] += 1
 
+    if daily_map and cutoff is not None:
+        # Fill missing days in the requested window so single-day traffic renders as a real trend
+        num_days = 30
+        try:
+            num_days = max(1, int(days))
+        except ValueError:
+            num_days = 30
+        today_utc = now.date()
+        for offset in range(num_days):
+            day_str = (today_utc - timedelta(days=offset)).strftime("%Y-%m-%d")
+            daily_map.setdefault(day_str, {"total_requests": 0, "llm_responses": 0})
+
     daily_trend = [
         {"date": d, "total_requests": v["total_requests"], "llm_responses": v["llm_responses"]}
         for d, v in sorted(daily_map.items())

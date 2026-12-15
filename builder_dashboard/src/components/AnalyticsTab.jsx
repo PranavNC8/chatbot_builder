@@ -53,8 +53,8 @@ export default function AnalyticsTab({ projectId }) {
   const [inspectedSession, setInspectedSession] = useState(null);
   const [loadingDetail, setLoadingDetail] = useState(false);
 
-  const loadData = useCallback(async () => {
-    setLoading(true);
+  const loadData = useCallback(async (silent = false) => {
+    if (!silent) setLoading(true);
     setError("");
     try {
       const [aData, hData] = await Promise.all([
@@ -64,14 +64,21 @@ export default function AnalyticsTab({ projectId }) {
       setAnalytics(aData || null);
       setSessions(Array.isArray(hData?.sessions) ? hData.sessions : []);
     } catch (err) {
-      setError(err.message || "Failed to load analytics");
+      if (!silent) setError(err.message || "Failed to load analytics");
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
   }, [projectId, days]);
 
   useEffect(() => {
     loadData();
+    const timer = setInterval(() => loadData(true), 15000);
+    const onFocus = () => loadData(true);
+    window.addEventListener("focus", onFocus);
+    return () => {
+      clearInterval(timer);
+      window.removeEventListener("focus", onFocus);
+    };
   }, [loadData]);
 
   const handleExportPdf = async (fileName) => {
@@ -124,23 +131,30 @@ export default function AnalyticsTab({ projectId }) {
 
   // SVG Chart 1 geometry
   const chartW = 460;
-  const chartH = 140;
-  const padX = 20;
-  const padY = 16;
+  const chartH = 152;
+  const padLeft = 32;
+  const padRight = 16;
+  const padTop = 14;
+  const padBottom = 24;
+  const plotW = chartW - padLeft - padRight;
+  const plotH = chartH - padTop - padBottom;
   const maxY = Math.max(1, ...dailyTrend.map((d) => d.total_requests || 0));
+
+  const getPointX = (i) =>
+    dailyTrend.length <= 1
+      ? padLeft + plotW / 2
+      : padLeft + (i / (dailyTrend.length - 1)) * plotW;
+
+  const getPointY = (val) => padTop + plotH - ((val || 0) / maxY) * plotH;
 
   const buildPoints = (key) => {
     if (dailyTrend.length === 0) return "";
     if (dailyTrend.length === 1) {
-      const y = chartH - padY - ((dailyTrend[0][key] || 0) / maxY) * (chartH - padY * 2);
-      return `${padX},${y} ${chartW - padX},${y}`;
+      const y = getPointY(dailyTrend[0][key]).toFixed(1);
+      return `${padLeft},${y} ${chartW - padRight},${y}`;
     }
     return dailyTrend
-      .map((d, i) => {
-        const x = padX + (i / (dailyTrend.length - 1)) * (chartW - padX * 2);
-        const y = chartH - padY - ((d[key] || 0) / maxY) * (chartH - padY * 2);
-        return `${x.toFixed(1)},${y.toFixed(1)}`;
-      })
+      .map((d, i) => `${getPointX(i).toFixed(1)},${getPointY(d[key]).toFixed(1)}`)
       .join(" ");
   };
 
@@ -189,7 +203,7 @@ export default function AnalyticsTab({ projectId }) {
             <button
               type="button"
               className="btn btn-ghost btn-sm"
-              onClick={loadData}
+              onClick={() => loadData(false)}
               disabled={loading}
             >
               <RefreshCw size={13} aria-hidden="true" />
@@ -261,25 +275,50 @@ export default function AnalyticsTab({ projectId }) {
           ) : (
             <div className="analytics-svg-wrap">
               <svg viewBox={`0 0 ${chartW} ${chartH}`} className="analytics-svg" role="img" aria-label="Chat traffic and AI usage trend">
-                <line x1={padX} y1={chartH - padY} x2={chartW - padX} y2={chartH - padY} stroke="var(--border-subtle)" strokeWidth="1" />
+                <line x1={padLeft} y1={padTop} x2={chartW - padRight} y2={padTop} stroke="var(--border-subtle)" strokeDasharray="3 3" strokeWidth="1" />
+                <line x1={padLeft} y1={padTop + plotH / 2} x2={chartW - padRight} y2={padTop + plotH / 2} stroke="var(--border-subtle)" strokeDasharray="3 3" strokeWidth="1" />
+                <line x1={padLeft} y1={padTop + plotH} x2={chartW - padRight} y2={padTop + plotH} stroke="var(--border-subtle)" strokeWidth="1" />
+                <text x={padLeft - 6} y={padTop + 4} textAnchor="end" fontSize="10" fill="var(--text-muted)">{maxY}</text>
+                <text x={padLeft - 6} y={padTop + plotH + 3} textAnchor="end" fontSize="10" fill="var(--text-muted)">0</text>
+                <text x={padLeft} y={chartH - 5} textAnchor="start" fontSize="10" fill="var(--text-muted)">{dailyTrend[0]?.date}</text>
+                {dailyTrend.length > 1 && (
+                  <text x={chartW - padRight} y={chartH - 5} textAnchor="end" fontSize="10" fill="var(--text-muted)">
+                    {dailyTrend[dailyTrend.length - 1]?.date}
+                  </text>
+                )}
                 <polyline fill="none" stroke="var(--accent-primary)" strokeWidth="2.2" points={totalPoints} />
                 <polyline fill="none" stroke="var(--status-success)" strokeWidth="2.2" points={llmPoints} />
                 {dailyTrend.map((d, i) => {
-                  const x =
-                    dailyTrend.length === 1
-                      ? chartW / 2
-                      : padX + (i / (dailyTrend.length - 1)) * (chartW - padX * 2);
-                  const yTotal = chartH - padY - ((d.total_requests || 0) / maxY) * (chartH - padY * 2);
+                  const x = getPointX(i);
+                  const yTotal = getPointY(d.total_requests);
+                  const yLlm = getPointY(d.llm_responses);
+                  const isHovered = hoveredIdx === i;
                   return (
-                    <circle
+                    <g
                       key={d.date}
-                      cx={x}
-                      cy={yTotal}
-                      r={hoveredIdx === i ? 4.5 : 3}
-                      fill="var(--accent-primary)"
                       onMouseEnter={() => setHoveredIdx(i)}
                       onMouseLeave={() => setHoveredIdx(null)}
-                    />
+                    >
+                      <rect
+                        x={x - 8}
+                        y={padTop}
+                        width={16}
+                        height={plotH}
+                        fill="transparent"
+                      />
+                      <circle
+                        cx={x}
+                        cy={yTotal}
+                        r={isHovered ? 4.5 : (d.total_requests > 0 ? 3 : 2)}
+                        fill="var(--accent-primary)"
+                      />
+                      <circle
+                        cx={x}
+                        cy={yLlm}
+                        r={isHovered ? 4 : (d.llm_responses > 0 ? 2.5 : 1.5)}
+                        fill="var(--status-success)"
+                      />
+                    </g>
                   );
                 })}
               </svg>
@@ -497,3 +536,4 @@ export default function AnalyticsTab({ projectId }) {
     </div>
   );
 }
+
