@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import {
   ArrowLeft,
+  BarChart3,
   Check,
   ChevronDown,
   ChevronRight,
@@ -40,6 +41,7 @@ import {
 } from "../api/studioClient";
 import LivePreviewWidget from "../components/LivePreviewWidget";
 import EmbedCodeModal from "../components/EmbedCodeModal";
+import AnalyticsTab from "../components/AnalyticsTab";
 
 const TABS = [
   { id: "ui", label: "UI, Branding & Size", icon: Palette },
@@ -47,6 +49,7 @@ const TABS = [
   { id: "kb", label: "Knowledge Base & FAQs", icon: Database },
   { id: "tools", label: "Contact & Tools", icon: Wrench },
   { id: "advanced", label: "LLM Providers & Routing", icon: Key },
+  { id: "analytics", label: "Analytics", icon: BarChart3 },
 ];
 
 const SIZE_PRESETS = [
@@ -1887,6 +1890,9 @@ export default function BuilderStudioPage({ projectId, onBack, theme = "light", 
                 </div>
               </div>
             )}
+
+            {/* TAB 6: ANALYTICS */}
+            {activeTab === "analytics" && <AnalyticsTab projectId={projectId} />}
           </div>
         </section>
 

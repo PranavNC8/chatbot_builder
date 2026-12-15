@@ -195,6 +195,41 @@ export function saveFaqs(projectId, faqs) {
   });
 }
 
+export function getProjectAnalytics(projectId, days = "30") {
+  return request(`/api/v1/projects/${projectId}/analytics?days=${encodeURIComponent(days)}`);
+}
+
+export function getProjectHistory(projectId) {
+  return request(`/api/v1/projects/${projectId}/history`);
+}
+
+export function getHistorySessionDetail(projectId, fileName) {
+  return request(`/api/v1/projects/${projectId}/history/${encodeURIComponent(fileName)}`);
+}
+
+export async function downloadHistoryPdf(projectId, fileName) {
+  const token = getToken();
+  const headers = {};
+  if (token) {
+    headers.Authorization = `Bearer ${token}`;
+  }
+  const url = `${API_BASE}/api/v1/projects/${projectId}/history/${encodeURIComponent(fileName)}/pdf`;
+  const res = await fetch(url, { headers });
+  if (!res.ok) {
+    throw new Error(`Failed to export PDF (${res.status})`);
+  }
+  const blob = await res.blob();
+  const stem = fileName.endsWith(".json") ? fileName.slice(0, -5) : fileName;
+  const objUrl = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = objUrl;
+  link.download = `${stem}.pdf`;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  URL.revokeObjectURL(objUrl);
+}
+
 export async function streamPreviewChat(projectId, payload, handlers = {}) {
   const token = getToken();
   const headers = { "Content-Type": "application/json" };

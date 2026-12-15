@@ -13,6 +13,7 @@ from app.api.preview import stream_project_chat
 from app.core.database import get_db
 from app.core.security import decrypt_env_secrets
 from app.models.db_models import Project
+from app.services.chat_history_logger import extract_client_ip
 from app.services.workspace_manager import _get_bot_config_class
 
 router = APIRouter(prefix="/api/v1/public/widget/{bot_key}", tags=["Public Widget"])
@@ -138,5 +139,9 @@ async def public_widget_chat_stream(
         history=payload.history,
         secrets=secrets,
         language=payload.language,
+        client_ip=extract_client_ip(request),
+        session_id=payload.session_id or "",
+        source="public_widget",
+        origin=_extract_request_origin(request),
     )
 

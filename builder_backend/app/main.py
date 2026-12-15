@@ -5,6 +5,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 from starlette.types import ASGIApp, Receive, Scope, Send
 
+from app.api.analytics import router as analytics_router
 from app.api.auth import router as auth_router
 from app.api.kb import router as kb_router
 from app.api.preview import router as preview_router
@@ -78,6 +79,7 @@ app.include_router(projects_router)
 app.include_router(kb_router)
 app.include_router(preview_router)
 app.include_router(public_widget_router)
+app.include_router(analytics_router)
 
 widget_dist_dir = studio_settings.template_dir / "widget" / "dist"
 if widget_dist_dir.is_dir():

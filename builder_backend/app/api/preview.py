@@ -2,10 +2,11 @@ import asyncio
 import json
 import logging
 import re
+import time
 from typing import Any, AsyncGenerator, Dict, List, Optional
 
 import chromadb
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Request, status
 from fastapi.responses import StreamingResponse
 import numpy as np
 from openai import AsyncOpenAI
@@ -15,7 +16,8 @@ from sqlalchemy.orm import Session
 from app.core.database import get_db
 from app.core.security import decrypt_env_secrets, get_current_user
 from app.models.db_models import Project, User
-from app.services.kb_service import embed_texts, get_workspace_faqs
+from app.services.chat_history_logger import extract_client_ip, log_chat_turn
+from app.services.kb_service import EMBEDDING_MODEL_NAME, embed_texts, get_workspace_faqs
 from app.services.workspace_manager import _get_bot_config_class, get_workspace_dir
 
 logger = logging.getLogger(__name__)
@@ -107,6 +109,7 @@ class PreviewChatRequest(BaseModel):
     role: str = Field(default="general")
     language: str = Field(default="en")
     history: List[Dict[str, str]] = Field(default_factory=list)
+    session_id: Optional[str] = None
     config_override: Optional[Dict[str, Any]] = None
     secrets_override: Optional[Dict[str, str]] = None
 
@@ -289,6 +292,10 @@ def stream_project_chat(
     history: List[Dict[str, str]],
     secrets: Dict[str, str],
     language: str = "en",
+    client_ip: str = "127.0.0.1",
+    session_id: str = "",
+    source: str = "studio_preview",
+    origin: str = "",
 ) -> StreamingResponse:
     bot_cfg_cls = _get_bot_config_class()
     try:
@@ -309,9 +316,42 @@ def stream_project_chat(
     default_role_id = cfg.get_default_role().id
 
     async def event_generator() -> AsyncGenerator[str, None]:
+        t_start = time.perf_counter()
+
+        def _record(
+            assistant_response: str,
+            resolution_source: str,
+            provider: str,
+            model: str,
+            rag_chunks_used: int = 0,
+            fallback_triggered: bool = False,
+            turn_status: str = "success",
+        ) -> None:
+            try:
+                log_chat_turn(
+                    project_id=project.id,
+                    client_ip=client_ip,
+                    session_id=session_id,
+                    source=source,
+                    origin=origin,
+                    role=active_role,
+                    user_message=clean_query,
+                    assistant_response=assistant_response,
+                    resolution_source=resolution_source,
+                    provider=provider,
+                    model=model,
+                    latency_ms=int((time.perf_counter() - t_start) * 1000),
+                    rag_chunks_used=rag_chunks_used,
+                    fallback_triggered=fallback_triggered,
+                    status=turn_status,
+                )
+            except Exception as log_exc:
+                logger.warning("Failed to log chat turn for %s: %s", project.id, log_exc)
+
         # 1. Greeting fast-path
         if GREETING_RE.match(clean_query):
             reply = cfg.identity.greeting_response
+            _record(reply, "greeting", "local_rule", "greeting")
             yield f"event: token\ndata: {json.dumps({'text': reply})}\n\n"
             yield f"event: done\ndata: {json.dumps({'model': 'greeting', 'role': active_role})}\n\n"
             return
@@ -322,6 +362,7 @@ def stream_project_chat(
             token = str(topic or "").strip().lower()
             if token and re.search(rf"\b{re.escape(token)}\b", lower_q):
                 reply = cfg.identity.out_of_domain_message
+                _record(reply, "guardrail", "local_rule", "guardrail")
                 yield f"event: token\ndata: {json.dumps({'text': reply})}\n\n"
                 yield f"event: done\ndata: {json.dumps({'model': 'guardrail', 'role': active_role})}\n\n"
                 return
@@ -336,6 +377,7 @@ def stream_project_chat(
             threshold=cfg.rag.faq_cache_threshold,
         )
         if faq_hit and faq_hit.get("answer"):
+            _record(faq_hit["answer"], "faq_cache", "local_cache", EMBEDDING_MODEL_NAME)
             yield f"event: token\ndata: {json.dumps({'text': faq_hit['answer']})}\n\n"
             yield f"event: done\ndata: {json.dumps({'model': 'faq_cache', 'role': active_role})}\n\n"
             return
@@ -370,8 +412,9 @@ def stream_project_chat(
                 or (t == "get_app_links" and has_apps)
             ]
             if enabled_tools:
-                yield f"event: tool_card\ndata: {json.dumps({'tools': enabled_tools})}\n\n"
                 summary_text = "Here are the official details from our support & links directory:"
+                _record(summary_text, "tool", "local_tool", ",".join(enabled_tools))
+                yield f"event: tool_card\ndata: {json.dumps({'tools': enabled_tools})}\n\n"
                 yield f"event: token\ndata: {json.dumps({'text': summary_text})}\n\n"
                 yield f"event: done\ndata: {json.dumps({'model': 'tool:' + ','.join(enabled_tools), 'role': active_role})}\n\n"
                 return
@@ -411,8 +454,9 @@ def stream_project_chat(
             yield f"event: done\ndata: {json.dumps({'model': 'missing_api_key', 'role': active_role})}\n\n"
             return
 
-        for ep in endpoints:
+        for idx, ep in enumerate(endpoints):
             yielded_tokens = False
+            collected_chunks: List[str] = []
             try:
                 client_kwargs: Dict[str, Any] = {
                     "base_url": ep["base_url"],
@@ -434,11 +478,21 @@ def stream_project_chat(
                     async for chunk in stream:
                         if chunk.choices and chunk.choices[0].delta and chunk.choices[0].delta.content:
                             yielded_tokens = True
-                            yield f"event: token\ndata: {json.dumps({'text': chunk.choices[0].delta.content})}\n\n"
+                            tok = chunk.choices[0].delta.content
+                            collected_chunks.append(tok)
+                            yield f"event: token\ndata: {json.dumps({'text': tok})}\n\n"
                 if not yielded_tokens:
                     logger.warning("LLM endpoint %s:%s returned empty stream; trying fallback.", ep["provider"], ep["model"])
                     continue
                 model_tag = f"{ep['provider']}:{ep['model']}"
+                _record(
+                    "".join(collected_chunks),
+                    "llm",
+                    ep["provider"],
+                    ep["model"],
+                    rag_chunks_used=len(context_chunks.split("\n\n---\n\n")) if context_chunks.strip() else 0,
+                    fallback_triggered=idx > 0,
+                )
                 yield f"event: done\ndata: {json.dumps({'model': model_tag, 'role': active_role})}\n\n"
                 return
             except Exception as exc:
@@ -452,6 +506,7 @@ def stream_project_chat(
                 )
                 if yielded_tokens:
                     err_model_tag = f"{ep['provider']}:{ep['model']}"
+                    _record("".join(collected_chunks), "llm", ep["provider"], ep["model"], fallback_triggered=idx > 0, turn_status="error")
                     yield f"event: error\ndata: {json.dumps({'error': 'mid_stream_failure', 'message': 'Stream interrupted'})}\n\n"
                     yield f"event: done\ndata: {json.dumps({'model': err_model_tag, 'role': active_role})}\n\n"
                     return
@@ -461,6 +516,7 @@ def stream_project_chat(
             cfg.identity.fallback_error_message
             or "I'm sorry, I'm having trouble responding right now. Please try again in a moment."
         )
+        _record(friendly_msg, "llm", "none", "fallback", fallback_triggered=True, turn_status="error")
         yield f"event: error\ndata: {json.dumps({'error': 'all_models_failed', 'message': 'All configured endpoints failed'})}\n\n"
         yield f"event: token\ndata: {json.dumps({'text': friendly_msg})}\n\n"
         yield f"event: done\ndata: {json.dumps({'model': 'fallback', 'role': active_role})}\n\n"
@@ -480,6 +536,7 @@ def stream_project_chat(
 async def preview_stream(
     project_id: str,
     payload: PreviewChatRequest,
+    request: Request,
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
@@ -502,4 +559,8 @@ async def preview_stream(
         history=payload.history,
         secrets=secrets,
         language=payload.language,
+        client_ip=extract_client_ip(request),
+        session_id=payload.session_id or "",
+        source="studio_preview",
+        origin=request.headers.get("origin") or "",
     )
