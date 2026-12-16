@@ -26,6 +26,7 @@ from sqlalchemy.orm import Session
 
 from app.core.config import studio_settings
 from app.core.database import SessionLocal
+from app.core.url_safety import safe_fetch_url, validate_safe_url
 from app.models.db_models import Project, ProjectDoc
 from app.services.workspace_manager import get_workspace_dir
 
@@ -320,78 +321,12 @@ def save_workspace_faqs(project_id: str, faqs: List[Dict[str, Any]]) -> List[Dic
     return validated
 
 
-def _is_disallowed_ip(ip_obj: ipaddress._BaseAddress) -> bool:
-    return (
-        ip_obj.is_private
-        or ip_obj.is_loopback
-        or ip_obj.is_link_local
-        or ip_obj.is_reserved
-        or ip_obj.is_multicast
-        or ip_obj.is_unspecified
-    )
-
-
 def _validate_public_url(url: str) -> str:
-    clean = (url or "").strip()
-    parsed = urlparse(clean)
-    if parsed.scheme not in ("http", "https") or not parsed.hostname:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="URL must use http:// or https:// with a valid hostname.",
-        )
-
-    host = parsed.hostname.lower()
-    if host in ("localhost", "0.0.0.0", "::1") or host.endswith(".local"):
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Localhost and internal hostnames are not allowed.",
-        )
-
-    try:
-        ip = ipaddress.ip_address(host)
-        if _is_disallowed_ip(ip):
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail="Private or loopback IP addresses are not allowed.",
-            )
-    except ValueError:
-        try:
-            infos = socket.getaddrinfo(host, None)
-        except socket.gaierror as exc:
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail=f"Could not resolve hostname '{host}': {exc}",
-            ) from exc
-        for info in infos:
-            addr = info[4][0].split("%")[0]
-            try:
-                resolved_ip = ipaddress.ip_address(addr)
-                if _is_disallowed_ip(resolved_ip):
-                    raise HTTPException(
-                        status_code=status.HTTP_400_BAD_REQUEST,
-                        detail="Target hostname resolves to a private or internal IP address.",
-                    )
-            except ValueError:
-                continue
-
-    return clean
+    return validate_safe_url(url, allow_local=False)
 
 
 async def _safe_fetch_url(client: httpx.AsyncClient, url: str, headers: Dict[str, str], max_redirects: int = 5) -> httpx.Response:
-    current = _validate_public_url(url)
-    for _ in range(max_redirects + 1):
-        resp = await client.get(current, headers=headers, follow_redirects=False)
-        if resp.status_code in (301, 302, 303, 307, 308):
-            location = resp.headers.get("location")
-            if not location:
-                break
-            current = _validate_public_url(urljoin(current, location))
-            continue
-        return resp
-    raise HTTPException(
-        status_code=status.HTTP_400_BAD_REQUEST,
-        detail="Too many HTTP redirects while fetching URL.",
-    )
+    return await safe_fetch_url(client, url, headers, allow_local=False, max_redirects=max_redirects)
 
 
 def _html_to_markdown(html_text: str, source_url: str) -> str:

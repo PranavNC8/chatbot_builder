@@ -33,6 +33,10 @@ class StudioSettings(BaseSettings):
 
     fernet_encryption_key: str = ""
     max_upload_mb: int = 10
+    allow_local_providers: bool = Field(
+        default=False,
+        validation_alias=AliasChoices("ALLOW_LOCAL_PROVIDERS", "allow_local_providers"),
+    )
 
     workspaces_dir_env: Optional[str] = Field(
         default=None,

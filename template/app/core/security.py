@@ -90,7 +90,8 @@ STANDALONE_GREETING_REGEX = re.compile(
 
 
 def check_greeting(text: str, role: str = "general", language: str = "en") -> Optional[str]:
-    if not text or not STANDALONE_GREETING_REGEX.match(text.strip()):
+    clean = (text or "").strip()
+    if not clean or len(clean.split()) > 4 or not STANDALONE_GREETING_REGEX.match(clean):
         return None
     cfg = get_bot_config()
     role_cfg = cfg.get_role(role)
@@ -120,17 +121,26 @@ def check_domain_and_safety_guard(text: str) -> Optional[str]:
     if(OFF_TOPIC_CODING_REGEX.search(text) or OFF_TOPIC_TRIVIA_REGEX.search(text) or ENTERTAINMENT_REGEX.search(text)):
         return cfg.identity.out_of_domain_message
 
-    lower_q = text.lower()
     for topic in cfg.guardrails.blocked_topics:
-        token = topic.strip().lower()
-        if token and re.search(rf"\b{re.escape(token)}\b", lower_q):
-            return cfg.identity.out_of_domain_message
+        token = (topic or "").strip()
+        if token:
+            pattern = re.compile(
+                rf"(?<![\w\u0900-\u097F]){re.escape(token)}(?![\w\u0900-\u097F])",
+                re.IGNORECASE | re.UNICODE,
+            )
+            if pattern.search(text):
+                return cfg.identity.out_of_domain_message
 
     return None
 
 
+TROUBLESHOOTING_INQUIRY_REGEX = re.compile(
+    r"\b(?:failed|fail|error|errors|issue|issues|problem|problems|not\s+working|deducted|broken|bug|crash|crashed|stuck|unable|cannot|can't|wrong)\b",
+    re.IGNORECASE,
+)
+
 CONTACT_INQUIRY_REGEX = re.compile(
-    r"\b(?:contacts?|contacting|helpline|helpdesk|phone(?:\s*number)?|call\s*(?:us|support)?|"
+    r"\b(?:contacts?|contacting|helpline|helpdesk|phone(?:\s*number)?|call\s*(?:us|support)|"
     r"emails?(?:\s*(?:address|id|support))?|(?:office\s*)?address|location|headquarters|"
     r"(?:working\s*|support\s*)?hours|timings?|get\s+in\s+touch|reach\s*(?:you|out)|customer\s+care)\b",
     re.IGNORECASE,
@@ -148,7 +158,7 @@ def check_contact_and_social_inquiry(text: str) -> Optional[dict]:
     Detects direct inquiries for official contact details or social media links
     and returns a deterministic grounded response without invoking the LLM.
     """
-    if not text:
+    if not text or TROUBLESHOOTING_INQUIRY_REGEX.search(text):
         return None
     has_contact = bool(CONTACT_INQUIRY_REGEX.search(text))
     has_social = bool(SOCIAL_INQUIRY_REGEX.search(text))

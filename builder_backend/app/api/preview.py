@@ -15,8 +15,10 @@ from sqlalchemy.orm import Session
 
 from app.core.database import get_db
 from app.core.security import decrypt_env_secrets, get_current_user
+from app.core.url_safety import validate_safe_url
 from app.models.db_models import Project, User
 from app.services.chat_history_logger import extract_client_ip, log_chat_turn
+from app.services.daily_quota import record_daily_usage
 from app.services.kb_service import EMBEDDING_MODEL_NAME, embed_texts, get_workspace_faqs
 from app.services.workspace_manager import _get_bot_config_class, get_workspace_dir
 
@@ -90,28 +92,48 @@ def _resolve_preview_endpoints(cfg: Any, secrets: Dict[str, str]) -> List[Dict[s
     if routing.enable_fallback:
         for idx, target in enumerate(routing.fallback_chain, start=1):
             endpoints.append(_build_ep(idx, target))
-    return [ep for ep in endpoints if ep["api_key"] and ep["base_url"]]
+    safe_endpoints: List[Dict[str, str]] = []
+    for ep in endpoints:
+        if not (ep["api_key"] and ep["base_url"]):
+            continue
+        validate_safe_url(ep["base_url"], allow_local=True)
+        safe_endpoints.append(ep)
+    return safe_endpoints
 
 GREETING_RE = re.compile(
-    r"^[\s!?,.]*(?:hello|hi|hey|heya|howdy|greetings|good\s+(?:morning|afternoon|evening)|namaste|namaskar)[\s!?,.]*$",
+    r"^[\s!?,.]*(?:hello|hi|hey|heya|howdy|greetings|good\s+(?:morning|afternoon|evening|day)|namaste|namaskar|नमस्ते|नमस्कार|हेलो|हाय)[\s!?,.]*$",
+    re.IGNORECASE | re.UNICODE,
+)
+
+TROUBLESHOOTING_RE = re.compile(
+    r"\b(?:failed|fail|error|errors|issue|issues|problem|problems|not\s+working|deducted|broken|bug|crash|crashed|stuck|unable|cannot|can't|wrong)\b",
     re.IGNORECASE,
 )
 
 CONTACT_TOOL_RE = re.compile(
-    r"\b(contacts?|contacting|support|helpline|helpdesk|phone|call|emails?|mail|address|location|locate|office|headquarters|hours|timings?|reach\s+(?:out|you)|get\s+in\s+touch|customer\s+care)\b",
+    r"\b(?:contacts?|contacting|support\s+(?:email|phone|number|hours|team)|helpline|helpdesk|phone\s+number|call\s+(?:support|team|you)|email\s+(?:address|id|support)|office\s+address|location|headquarters|working\s+hours|support\s+hours|timings?|reach\s+(?:out|you)|get\s+in\s+touch|customer\s+care)\b",
     re.IGNORECASE,
 )
 SOCIAL_TOOL_RE = re.compile(
-    r"\b(socials?|social\s*(?:media|links?|channels?)|instagram|insta|linkedin|youtube|facebook|twitter|x\.com|website|official\s+site|official\s+links?)\b",
+    r"\b(?:socials?|social\s*(?:media|links?|channels?)|instagram|insta|linkedin|youtube|facebook|twitter|x\.com|official\s+(?:website|site|links?))\b",
     re.IGNORECASE,
 )
 APP_TOOL_RE = re.compile(
-    r"\b(app\s*links?|apps?|download(?:\s+(?:the\s+)?app)?|mobile\s+app|portal\s+links?|play\s*store|app\s*store|web\s+portal)\b",
+    r"\b(?:app\s*links?|download\s+(?:the\s+)?app|mobile\s+app|portal\s*links?|play\s*store|app\s*store|web\s+portal)\b",
     re.IGNORECASE,
 )
 
 
+def _is_whole_greeting(query: str) -> bool:
+    clean = (query or "").strip()
+    if not clean or len(clean.split()) > 4:
+        return False
+    return bool(GREETING_RE.match(clean))
+
+
 def _detect_tool_intents(query: str) -> List[str]:
+    if TROUBLESHOOTING_RE.search(query or ""):
+        return []
     tools: List[str] = []
     if CONTACT_TOOL_RE.search(query):
         tools.append("contact_support")
@@ -227,13 +249,15 @@ def _match_workspace_faq(
     if not faqs:
         return None
 
-    clean_role = (role_id or default_role_id).strip().lower()
+    clean_role = (role_id or default_role_id or "general").strip().lower()
+    if clean_role in ("all", "default", ""):
+        clean_role = (default_role_id or "general").strip().lower()
+    allowed_roles = {clean_role, "general", "all"}
+
     eligible: List[Dict[str, str]] = []
     for item in faqs:
         item_role = str(item.get("role", "all") or "all").strip().lower()
-        if clean_role in ("general", "all", "default", ""):
-            eligible.append(item)
-        elif item_role == clean_role or item_role == "all":
+        if item_role in allowed_roles:
             eligible.append(item)
 
     if not eligible:
@@ -275,13 +299,15 @@ def _retrieve_workspace_context(
         if total == 0:
             return ""
         q_vec = embed_texts([query.strip()])[0].tolist()
-        clean_role = (role_id or default_role_id).strip().lower()
+        clean_role = (role_id or default_role_id or "general").strip().lower()
+        if clean_role in ("all", "default", ""):
+            clean_role = (default_role_id or "general").strip().lower()
+        allowed_roles = list({clean_role, "general", "all"})
         kwargs: Dict[str, Any] = {
             "query_embeddings": [q_vec],
             "n_results": min(top_k, total),
+            "where": {"role": {"$in": allowed_roles}},
         }
-        if clean_role not in ("general", "all", "default", ""):
-            kwargs["where"] = {"role": {"$in": [clean_role, "general", "all"]}}
         results = collection.query(**kwargs)
         docs = results.get("documents", [[]])
         if docs and docs[0]:
@@ -372,24 +398,28 @@ def stream_project_chat(
             except Exception as log_exc:
                 logger.warning("Failed to log chat turn for %s: %s", project.id, log_exc)
 
-        # 1. Greeting fast-path
-        if GREETING_RE.match(clean_query):
+        # 1. Greeting fast-path (whole-message only, <= 4 words)
+        if _is_whole_greeting(clean_query):
             reply = cfg.identity.greeting_response
             _record(reply, "greeting", "local_rule", "greeting")
             yield f"event: token\ndata: {json.dumps({'text': reply})}\n\n"
             yield f"event: done\ndata: {json.dumps({'model': 'greeting', 'role': active_role})}\n\n"
             return
 
-        # 1.5 Guardrails: blocked_topics check
-        lower_q = clean_query.lower()
+        # 1.5 Guardrails: Unicode/Devanagari-safe blocked_topics check
         for topic in (cfg.guardrails.blocked_topics or []):
-            token = str(topic or "").strip().lower()
-            if token and re.search(rf"\b{re.escape(token)}\b", lower_q):
-                reply = cfg.identity.out_of_domain_message
-                _record(reply, "guardrail", "local_rule", "guardrail")
-                yield f"event: token\ndata: {json.dumps({'text': reply})}\n\n"
-                yield f"event: done\ndata: {json.dumps({'model': 'guardrail', 'role': active_role})}\n\n"
-                return
+            token = str(topic or "").strip()
+            if token:
+                pattern = re.compile(
+                    rf"(?<![\w\u0900-\u097F]){re.escape(token)}(?![\w\u0900-\u097F])",
+                    re.IGNORECASE | re.UNICODE,
+                )
+                if pattern.search(clean_query):
+                    reply = cfg.identity.out_of_domain_message
+                    _record(reply, "guardrail", "local_rule", "guardrail")
+                    yield f"event: token\ndata: {json.dumps({'text': reply})}\n\n"
+                    yield f"event: done\ndata: {json.dumps({'model': 'guardrail', 'role': active_role})}\n\n"
+                    return
 
         # 2. Tier-0 FAQ Cache
         faq_hit = await asyncio.to_thread(
@@ -535,9 +565,19 @@ def stream_project_chat(
                         f"LLM Error ({ep['provider']} / {ep['model']}): Provider returned an empty response stream. Check Tab 5 → LLM Providers & Routing."
                     )
                     continue
+                full_reply = "".join(collected_chunks)
+                if source == "public_widget":
+                    est_tokens = max(
+                        1,
+                        (sum(len(str(m.get("content", ""))) for m in messages) + len(full_reply)) // 4,
+                    )
+                    try:
+                        record_daily_usage(project.id, est_tokens)
+                    except Exception as quota_exc:
+                        logger.warning("Failed to record daily usage for %s: %s", project.id, quota_exc)
                 model_tag = f"{ep['provider']}:{ep['model']}"
                 _record(
-                    "".join(collected_chunks),
+                    full_reply,
                     "llm",
                     ep["provider"],
                     ep["model"],

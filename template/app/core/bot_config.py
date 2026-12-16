@@ -133,6 +133,8 @@ class GuardrailsConfig(BaseModel):
     max_history_turns: int = Field(default=4, ge=1, le=20)
     strict_domain_guard: bool = False
     blocked_topics: List[str] = Field(default_factory=list)
+    max_daily_requests: int = Field(default=1000, ge=0, le=100000)
+    max_daily_tokens: int = Field(default=250000, ge=0, le=50000000)
 
 
 class RAGConfig(BaseModel):

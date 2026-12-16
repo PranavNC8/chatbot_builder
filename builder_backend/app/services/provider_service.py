@@ -1,10 +1,10 @@
-import ipaddress
-import socket
 import time
 from typing import Any, Dict, List, Optional
-from urllib.parse import urlparse
 
+from fastapi import HTTPException
 import httpx
+
+from app.core.url_safety import safe_fetch_url, validate_safe_url
 
 PROVIDER_CATALOG: Dict[str, Dict[str, Any]] = {
     "gemini": {
@@ -78,55 +78,13 @@ def _is_chat_model(model_id: str) -> bool:
     return not any(sub in lowered for sub in _EXCLUDED_MODEL_SUBSTRINGS)
 
 
-def _is_disallowed_ip(ip_obj: ipaddress._BaseAddress) -> bool:
-    return (
-        ip_obj.is_private
-        or ip_obj.is_loopback
-        or ip_obj.is_link_local
-        or ip_obj.is_reserved
-        or ip_obj.is_multicast
-        or ip_obj.is_unspecified
-    )
-
-
 def _validate_provider_url(provider: str, target_url: str) -> Optional[str]:
     if not target_url:
         return f"Base URL is required for provider '{provider}'."
-    parsed = urlparse(target_url)
-    if parsed.scheme not in ("http", "https") or not parsed.hostname:
-        return "Base URL must start with http:// or https:// and include a valid hostname."
-
-    host = parsed.hostname.lower()
-    if provider == "local":
-        # Local provider allows localhost/127.0.0.1, but still block link-local metadata endpoints
-        try:
-            ip = ipaddress.ip_address(host)
-            if ip.is_link_local or ip.is_multicast:
-                return "Link-local or multicast IP addresses are not allowed."
-        except ValueError:
-            pass
-        return None
-
-    if host in ("localhost", "0.0.0.0", "::1") or host.endswith(".local"):
-        return f"Private or localhost URLs are not allowed for provider '{provider}'."
     try:
-        ip = ipaddress.ip_address(host)
-        if _is_disallowed_ip(ip):
-            return f"Private IP addresses are not allowed for provider '{provider}'."
-    except ValueError:
-        try:
-            infos = socket.getaddrinfo(host, None)
-        except socket.gaierror:
-            return f"Could not resolve hostname '{host}'."
-        for info in infos:
-            addr = info[4][0].split("%")[0]
-            try:
-                resolved_ip = ipaddress.ip_address(addr)
-                if _is_disallowed_ip(resolved_ip):
-                    return f"Hostname '{host}' resolves to a private or internal IP address."
-            except ValueError:
-                continue
-
+        validate_safe_url(target_url, allow_local=True)
+    except HTTPException as exc:
+        return str(exc.detail)
     return None
 
 
@@ -171,7 +129,14 @@ async def fetch_provider_models(
 
     try:
         async with httpx.AsyncClient(timeout=10.0, follow_redirects=False) as client:
-            resp = await client.get(models_url, headers=headers)
+            resp = await safe_fetch_url(client, models_url, headers=headers, allow_local=True)
+    except HTTPException as exc:
+        return {
+            "ok": False,
+            "provider": p_key,
+            "models": [],
+            "error": str(exc.detail),
+        }
     except Exception:
         return {
             "ok": False,

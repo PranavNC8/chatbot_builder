@@ -75,7 +75,9 @@
         "max_message_length": 400,
         "max_history_turns": 4,
         "strict_domain_guard": false,
-        "blocked_topics": []
+        "blocked_topics": [],
+        "max_daily_requests": 1000,
+        "max_daily_tokens": 250000
     },
     "rag": {
         "collection_name": "chatbot_knowledge",

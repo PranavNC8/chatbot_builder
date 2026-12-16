@@ -1,11 +1,12 @@
 from collections import defaultdict, deque
+import json
 import threading
 import time
-from typing import Deque, Dict, List, Optional, Tuple
+from typing import AsyncGenerator, Deque, Dict, List, Optional, Tuple
 from urllib.parse import urlparse
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, StreamingResponse
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
@@ -14,6 +15,7 @@ from app.core.database import get_db
 from app.core.security import decrypt_env_secrets
 from app.models.db_models import Project
 from app.services.chat_history_logger import extract_client_ip
+from app.services.daily_quota import check_daily_quota
 from app.services.kb_service import get_workspace_faqs
 from app.services.workspace_manager import _get_bot_config_class
 
@@ -136,6 +138,31 @@ async def public_widget_chat_stream(
 ):
     project = _resolve_published_project(bot_key, request, db)
     _enforce_rate_limit(bot_key, request)
+
+    bot_cfg_cls = _get_bot_config_class()
+    cfg = bot_cfg_cls.model_validate(project.config_json)
+    quota_err = check_daily_quota(
+        project.id,
+        cfg.guardrails.max_daily_requests,
+        cfg.guardrails.max_daily_tokens,
+    )
+    if quota_err:
+        fallback_msg = (
+            cfg.identity.fallback_error_message
+            or "I'm having trouble connecting right now. Please try again in a moment."
+        )
+
+        async def quota_exceeded_stream() -> AsyncGenerator[str, None]:
+            yield f"event: error\ndata: {json.dumps({'error': 'daily_quota_exceeded', 'message': quota_err})}\n\n"
+            yield f"event: token\ndata: {json.dumps({'text': fallback_msg})}\n\n"
+            yield f"event: done\ndata: {json.dumps({'model': 'quota_guard', 'role': payload.role})}\n\n"
+
+        return StreamingResponse(
+            quota_exceeded_stream(),
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            media_type="text/event-stream",
+            headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+        )
 
     try:
         secrets = decrypt_env_secrets(project.encrypted_env_json)

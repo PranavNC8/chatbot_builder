@@ -1053,6 +1053,9 @@ export default function BuilderStudioPage({ projectId, onBack, theme = "light", 
                         <Plus size={14} /> Add Role
                       </button>
                     </div>
+                    <p className="field-help" style={{ marginBottom: 10 }}>
+                      Roles tailor tone and knowledge per persona, but visitors can switch roles freely—do not upload confidential or access-restricted documents.
+                    </p>
 
                     {roles.map((r, idx) => (
                       <div key={idx} className="subcard">
@@ -1169,6 +1172,12 @@ export default function BuilderStudioPage({ projectId, onBack, theme = "light", 
                 {kbBanner && (
                   <div className={kbBanner.type === "error" ? "alert-error" : "alert-success"}>
                     {kbBanner.text}
+                  </div>
+                )}
+
+                {enableRoles && (
+                  <div className="field-help" style={{ marginBottom: 10, padding: "8px 12px", borderRadius: 8, border: "1px solid var(--border-subtle)", background: "var(--bg-surface)" }}>
+                    Roles tailor tone and knowledge per persona, but visitors can switch roles freely—do not upload confidential or access-restricted documents.
                   </div>
                 )}
 
@@ -1862,6 +1871,49 @@ export default function BuilderStudioPage({ projectId, onBack, theme = "light", 
                             onBlur={() => {
                               const n = Number(rag.faq_cache_threshold);
                               if (!n || n < 0.5) updateConfigSection("rag", { faq_cache_threshold: 0.85 });
+                            }}
+                          />
+                        </label>
+                      </div>
+                      <div className="form-grid-2" style={{ marginTop: 12 }}>
+                        <label className="field-group">
+                          <span>Daily Request Cap (0 = unlimited)</span>
+                          <input
+                            type="number"
+                            min={0}
+                            max={100000}
+                            value={guardrails.max_daily_requests ?? 1000}
+                            onChange={(e) =>
+                              updateConfigSection("guardrails", {
+                                max_daily_requests: e.target.value === "" ? "" : Number(e.target.value),
+                              })
+                            }
+                            onBlur={() => {
+                              const raw = guardrails.max_daily_requests;
+                              if (raw === "" || Number.isNaN(Number(raw))) {
+                                updateConfigSection("guardrails", { max_daily_requests: 1000 });
+                              }
+                            }}
+                          />
+                        </label>
+                        <label className="field-group">
+                          <span>Daily Token Cap (0 = unlimited)</span>
+                          <input
+                            type="number"
+                            min={0}
+                            max={50000000}
+                            step={1000}
+                            value={guardrails.max_daily_tokens ?? 250000}
+                            onChange={(e) =>
+                              updateConfigSection("guardrails", {
+                                max_daily_tokens: e.target.value === "" ? "" : Number(e.target.value),
+                              })
+                            }
+                            onBlur={() => {
+                              const raw = guardrails.max_daily_tokens;
+                              if (raw === "" || Number.isNaN(Number(raw))) {
+                                updateConfigSection("guardrails", { max_daily_tokens: 250000 });
+                              }
                             }}
                           />
                         </label>

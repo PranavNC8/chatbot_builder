@@ -84,19 +84,16 @@ class RAGEngine:
     @staticmethod
     def _build_where_filter(user_role: Optional[str]) -> Optional[Dict[str, Any]]:
         """
-        Builds ChromaDB metadata query filter based on user role:
-        - Empty, 'all', 'default', 'general', or default_role_id -> None (unfiltered search)
-        - Otherwise -> strict filter {"role": clean_role}
+        Builds strict ChromaDB metadata query filter based on user role:
+        - Empty, 'all', or 'default' -> falls back to default_role_id (or 'general')
+        - Always filters to {clean_role, 'general', 'all'} so one persona never leaks another's docs
         """
-        if not user_role:
-            return None
-
-        clean_role = user_role.strip().lower()
-        default_role_id = get_bot_config().get_default_role().id
-
-        if clean_role in ("general", "all", "default", "", default_role_id):
-            return None
-        return {"role": clean_role}
+        default_role_id = (get_bot_config().get_default_role().id or "general").strip().lower()
+        clean_role = (user_role or "").strip().lower()
+        if clean_role in ("all", "default", ""):
+            clean_role = default_role_id
+        allowed_roles = list({clean_role, "general", "all"})
+        return {"role": {"$in": allowed_roles}}
 
     def retrieve_context(
         self,
