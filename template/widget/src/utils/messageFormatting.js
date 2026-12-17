@@ -1,10 +1,10 @@
 export const DEFAULT_MESSAGE_FORMATTING = {
-  preset: "clean_editorial",
+  preset: "adaptive",
   strip_code_fences: true,
   enable_section_headers: true,
-  section_icon: "none",
-  enable_step_cards: false,
-  enable_bullet_cards: false,
+  section_icon: "bar",
+  enable_step_cards: true,
+  enable_bullet_cards: true,
   rich_links: true,
   defer_tool_cards: true,
   smooth_reveal: true,
@@ -151,7 +151,14 @@ export function parseFormattedSections(rawText, formatting) {
             subBullets,
           });
         }
-        const useCards = fmt.enable_step_cards && fmt.preset !== "clean_minimal";
+        const isAdaptive = fmt.preset === "adaptive";
+        const hasWorkflowSteps =
+          stepItems.length >= 2 &&
+          stepItems.some((it) => Boolean(it.title) || (it.subBullets && it.subBullets.length > 0));
+        const useCards =
+          fmt.enable_step_cards &&
+          fmt.preset !== "clean_minimal" &&
+          (!isAdaptive || hasWorkflowSteps);
         blocks.push({ type: useCards ? "steps" : "ordered_list", items: stepItems });
         continue;
       }
@@ -167,7 +174,14 @@ export function parseFormattedSections(rawText, formatting) {
           bullets.push(bm[1].trim());
           i += 1;
         }
-        blocks.push({ type: "bullets", items: bullets });
+        const isAdaptive = fmt.preset === "adaptive";
+        const isKeyValueList =
+          bullets.length >= 2 && bullets.every((b) => /^\*\*[^*]+\*\*\s*[:—-]/.test(b));
+        const useCards =
+          fmt.enable_bullet_cards &&
+          fmt.preset !== "clean_minimal" &&
+          (!isAdaptive || isKeyValueList);
+        blocks.push({ type: "bullets", items: bullets, useCards });
         continue;
       }
 

@@ -963,13 +963,24 @@ export default function BuilderStudioPage({ projectId, onBack, theme = "light", 
                         dashed_section_dividers: false,
                         rich_links: true,
                       });
-                    } else {
+                    } else if (preset === "clean_editorial") {
                       updateMsgFmt({
                         preset: "clean_editorial",
                         strip_code_fences: true,
                         enable_section_headers: true,
                         enable_step_cards: false,
                         enable_bullet_cards: false,
+                        dashed_section_dividers: false,
+                        rich_links: true,
+                      });
+                    } else {
+                      updateMsgFmt({
+                        preset: "adaptive",
+                        strip_code_fences: true,
+                        enable_section_headers: true,
+                        section_icon: "bar",
+                        enable_step_cards: true,
+                        enable_bullet_cards: true,
                         dashed_section_dividers: false,
                         rich_links: true,
                       });
@@ -985,10 +996,11 @@ export default function BuilderStudioPage({ projectId, onBack, theme = "light", 
                         <label className="field-group">
                           <span>Formatting Preset</span>
                           <select
-                            value={msgFmt.preset || "clean_editorial"}
+                            value={msgFmt.preset || "adaptive"}
                             onChange={(e) => applyPreset(e.target.value)}
                           >
-                            <option value="clean_editorial">Clean Editorial (Recommended)</option>
+                            <option value="adaptive">Adaptive (Smart Hybrid)</option>
+                            <option value="clean_editorial">Clean Editorial</option>
                             <option value="structured_cards">Structured Cards</option>
                             <option value="clean_minimal">Clean Minimal</option>
                             <option value="compact">Compact</option>

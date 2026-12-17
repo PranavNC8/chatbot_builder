@@ -68,12 +68,12 @@ class RoleConfig(BaseModel):
 
 
 class MessageFormattingConfig(BaseModel):
-    preset: Literal["clean_editorial", "structured_cards", "clean_minimal", "compact"] = "clean_editorial"
+    preset: Literal["adaptive", "clean_editorial", "structured_cards", "clean_minimal", "compact"] = "adaptive"
     strip_code_fences: bool = True
     enable_section_headers: bool = True
-    section_icon: Literal["none", "sparkle", "dot", "chevron", "bar"] = "none"
-    enable_step_cards: bool = False
-    enable_bullet_cards: bool = False
+    section_icon: Literal["none", "sparkle", "dot", "chevron", "bar"] = "bar"
+    enable_step_cards: bool = True
+    enable_bullet_cards: bool = True
     rich_links: bool = True
     defer_tool_cards: bool = True
     smooth_reveal: bool = True

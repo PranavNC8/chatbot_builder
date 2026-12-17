@@ -326,14 +326,14 @@ const FormattedBotMessage = ({
               );
             }
             if (blk.type === "bullets") {
+              const useCard =
+                blk.useCards !== undefined
+                  ? blk.useCards
+                  : fmt.enable_bullet_cards && !isCleanMinimal;
               return blk.items.map((item, lIdx) => (
                 <div
                   key={`b-${bIdx}-${lIdx}`}
-                  className={
-                    fmt.enable_bullet_cards && !isCleanMinimal
-                      ? "bm-msg-bullet-item"
-                      : "bm-msg-bullet-plain"
-                  }
+                  className={useCard ? "bm-msg-bullet-item" : "bm-msg-bullet-plain"}
                 >
                   <span className="bm-bullet-dot">•</span>
                   <span>{renderMarkdownInline(item, fmt.rich_links)}</span>

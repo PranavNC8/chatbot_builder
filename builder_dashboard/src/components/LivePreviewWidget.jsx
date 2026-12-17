@@ -410,14 +410,14 @@ function FormattedPreviewMessage({ text, formatting = null }) {
               );
             }
             if (blk.type === "bullets") {
+              const useCard =
+                blk.useCards !== undefined
+                  ? blk.useCards
+                  : fmt.enable_bullet_cards && !isCleanMinimal;
               return blk.items.map((item, lIdx) => (
                 <div
                   key={`b-${bIdx}-${lIdx}`}
-                  className={
-                    fmt.enable_bullet_cards && !isCleanMinimal
-                      ? "pv-msg-bullet-item"
-                      : "pv-msg-bullet-plain"
-                  }
+                  className={useCard ? "pv-msg-bullet-item" : "pv-msg-bullet-plain"}
                 >
                   <span className="pv-bullet-dot">•</span>
                   <span>{renderInlineMarkdown(item, fmt.rich_links)}</span>
