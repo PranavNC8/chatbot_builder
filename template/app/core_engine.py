@@ -7,10 +7,13 @@ standalone `template/app/` exported bots to guarantee zero pipeline drift.
 
 from __future__ import annotations
 
+import ast
 import asyncio
 import importlib.util
 import json
 import logging
+import math
+import operator
 from pathlib import Path
 import re
 import sys
@@ -294,6 +297,80 @@ def _build_system_prompt(cfg: Any, role_id: str, context_chunks: str, language: 
     return "\n\n".join(sections)
 
 
+_SAFE_BIN_OPS = {
+    ast.Add: operator.add,
+    ast.Sub: operator.sub,
+    ast.Mult: operator.mul,
+    ast.Div: operator.truediv,
+    ast.FloorDiv: operator.floordiv,
+    ast.Mod: operator.mod,
+    ast.Pow: operator.pow,
+}
+
+_SAFE_UNARY_OPS = {
+    ast.UAdd: operator.pos,
+    ast.USub: operator.neg,
+}
+
+_SAFE_FUNCS = {
+    "round": round,
+    "min": min,
+    "max": max,
+    "abs": abs,
+    "ceil": math.ceil,
+    "floor": math.floor,
+    "sqrt": math.sqrt,
+}
+
+
+def safe_ast_calculate(expression: str, rounding_decimals: int = 2) -> float:
+    """
+    Strictly evaluates arithmetic expressions via Python AST without eval().
+    Rejects variables, attribute access, indexing, imports, and oversized exponents.
+    """
+    clean_expr = (expression or "").strip()
+    if not clean_expr or len(clean_expr) > 200:
+        raise ValueError("Expression must be 1–200 characters.")
+
+    tree = ast.parse(clean_expr, mode="eval")
+
+    def _eval_node(node: ast.AST) -> float:
+        if isinstance(node, ast.Expression):
+            return _eval_node(node.body)
+        if isinstance(node, ast.Constant):
+            if isinstance(node.value, (int, float)) and not isinstance(node.value, bool):
+                return float(node.value)
+            raise ValueError("Only numeric constants are allowed.")
+        if isinstance(node, ast.UnaryOp) and type(node.op) in _SAFE_UNARY_OPS:
+            return float(_SAFE_UNARY_OPS[type(node.op)](_eval_node(node.operand)))
+        if isinstance(node, ast.BinOp) and type(node.op) in _SAFE_BIN_OPS:
+            left = _eval_node(node.left)
+            right = _eval_node(node.right)
+            if isinstance(node.op, ast.Pow) and (abs(right) > 100 or abs(left) > 1e9):
+                raise ValueError("Exponent or base too large.")
+            if isinstance(node.op, (ast.Div, ast.FloorDiv, ast.Mod)) and right == 0:
+                raise ValueError("Division by zero.")
+            return float(_SAFE_BIN_OPS[type(node.op)](left, right))
+        if isinstance(node, ast.Call):
+            if not isinstance(node.func, ast.Name) or node.func.id not in _SAFE_FUNCS or node.keywords:
+                raise ValueError("Disallowed function call.")
+            args = [_eval_node(arg) for arg in node.args]
+            if not args:
+                raise ValueError("Function requires at least one argument.")
+            if node.func.id == "round":
+                if len(args) > 2:
+                    raise ValueError("round() accepts at most 2 arguments.")
+                ndigits = max(0, min(6, int(args[1]))) if len(args) == 2 else 0
+                return float(round(args[0], ndigits))
+            return float(_SAFE_FUNCS[node.func.id](*args))
+        raise ValueError(f"Unsupported expression syntax: {type(node).__name__}")
+
+    val = _eval_node(tree)
+    if not math.isfinite(val):
+        raise ValueError("Result is not a finite number.")
+    return round(val, max(0, min(6, int(rounding_decimals))))
+
+
 def _build_active_tool_schemas(cfg: Any) -> List[Dict[str, Any]]:
     schemas: List[Dict[str, Any]] = []
     if cfg.tools.contact_support.enabled:
@@ -335,33 +412,30 @@ def _build_active_tool_schemas(cfg: Any) -> List[Dict[str, Any]]:
                 },
             },
         })
-    pc = getattr(cfg, "pricing_calculator", None)
-    if pc and pc.enabled and pc.tiers:
+    calc = getattr(cfg, "calculator_tool", None)
+    if calc is None or calc.enabled:
+        default_curr = calc.default_currency if calc else "auto"
         schemas.append({
             "type": "function",
             "function": {
-                "name": pc.tool_name,
-                "description": pc.tool_description,
+                "name": "calculate",
+                "description": (
+                    "Evaluate exact arithmetic expressions (e.g. '4 * 1200 + 500', 'round(99.5 * 1.18, 2)') "
+                    "for pricing, discounts, taxes, or totals using numbers from the knowledge base."
+                ),
                 "parameters": {
                     "type": "object",
                     "properties": {
-                        "quantity": {
-                            "type": "integer",
-                            "description": f"Number of {pc.unit_label_plural} requested (minimum 1).",
-                            "minimum": 1,
-                        },
-                        "billing_cycle": {
+                        "expression": {
                             "type": "string",
-                            "enum": ["monthly", "yearly"],
-                            "default": "yearly",
+                            "description": "Arithmetic expression using numbers, + - * / // % **, and round/min/max/abs/ceil/floor/sqrt.",
                         },
                         "currency": {
                             "type": "string",
-                            "enum": pc.currencies or ["USD", "INR"],
-                            "default": (pc.currencies[0] if pc.currencies else "USD"),
+                            "default": default_curr,
                         },
                     },
-                    "required": ["quantity"],
+                    "required": ["expression"],
                 },
             },
         })
@@ -386,57 +460,21 @@ def _execute_config_tool(cfg: Any, tool_name: str, arguments: Dict[str, Any]) ->
         items = [i.model_dump() for i in cfg.tools.app_links.items]
         return {"status": "success", "items": items}
 
-    pc = getattr(cfg, "pricing_calculator", None)
-    if pc and pc.enabled and tool_name == pc.tool_name and pc.tiers:
+    calc = getattr(cfg, "calculator_tool", None)
+    if tool_name == "calculate" and (calc is None or calc.enabled):
+        expr = str(arguments.get("expression") or "")
+        decimals = calc.rounding_decimals if calc else 2
+        currency = str(arguments.get("currency") or (calc.default_currency if calc else "auto"))
         try:
-            qty = max(1, int(arguments.get("quantity", 1)))
-        except (TypeError, ValueError):
-            qty = 1
-        cycle = str(arguments.get("billing_cycle") or "yearly").strip().lower()
-        if cycle not in ("monthly", "yearly"):
-            cycle = "yearly"
-        currency = str(arguments.get("currency") or (pc.currencies[0] if pc.currencies else "USD")).strip().upper()
-        if pc.currencies and currency not in pc.currencies:
-            currency = pc.currencies[0]
-
-        sorted_tiers = sorted(pc.tiers, key=lambda t: t.min_units)
-        matched = sorted_tiers[-1]
-        for tier in sorted_tiers:
-            if qty >= tier.min_units and (tier.max_units is None or qty <= tier.max_units):
-                matched = tier
-                break
-
-        unit_word = pc.unit_label if qty == 1 else pc.unit_label_plural
-        if matched.is_custom:
+            res = safe_ast_calculate(expr, rounding_decimals=decimals)
             return {
-                "status": "custom_quote",
-                "tier": matched.name,
-                "quantity": qty,
-                "unit_label": unit_word,
-                "highlights": matched.highlights,
-                "message": f"{matched.name} requires a custom quote for {qty} {unit_word}. Contact support/sales.",
+                "status": "success",
+                "expression": expr,
+                "result": res,
+                "currency": currency,
             }
-
-        is_inr = currency == "INR"
-        base_price = (
-            (matched.yearly_inr if cycle == "yearly" else matched.monthly_inr)
-            if is_inr
-            else (matched.yearly_usd if cycle == "yearly" else matched.monthly_usd)
-        )
-        per_unit = matched.per_unit_inr if is_inr else matched.per_unit_usd
-        total = round(base_price + (per_unit * qty), 2)
-        return {
-            "status": "success",
-            "tier": matched.name,
-            "quantity": qty,
-            "unit_label": unit_word,
-            "billing_cycle": cycle,
-            "currency": currency,
-            "base_price": base_price,
-            "per_unit_price": per_unit,
-            "total_price": total,
-            "highlights": matched.highlights,
-        }
+        except Exception as exc:
+            return {"status": "error", "expression": expr, "message": str(exc)}
 
     return {"status": "error", "message": f"Unknown or disabled tool '{tool_name}'."}
 
