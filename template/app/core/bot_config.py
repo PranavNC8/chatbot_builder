@@ -68,17 +68,17 @@ class RoleConfig(BaseModel):
 
 
 class MessageFormattingConfig(BaseModel):
-    preset: Literal["structured_cards", "clean_minimal", "compact"] = "structured_cards"
+    preset: Literal["adaptive", "clean_editorial", "structured_cards", "clean_minimal", "compact"] = "adaptive"
     strip_code_fences: bool = True
     enable_section_headers: bool = True
-    section_icon: Literal["none", "sparkle", "dot", "chevron"] = "none"
+    section_icon: Literal["none", "sparkle", "dot", "chevron", "bar"] = "bar"
     enable_step_cards: bool = True
     enable_bullet_cards: bool = True
     rich_links: bool = True
     defer_tool_cards: bool = True
     smooth_reveal: bool = True
     soft_fade_animation: bool = True
-    dashed_section_dividers: bool = True
+    dashed_section_dividers: bool = False
     accent_badge_color: str = ""
 
     @field_validator("accent_badge_color")
@@ -110,6 +110,19 @@ class UIConfig(BaseModel):
     window_width_px: int = Field(default=380, ge=320, le=560)
     window_height_px: int = Field(default=580, ge=400, le=780)
     border_radius_px: int = Field(default=16, ge=0, le=32)
+    bubble_style: Literal["filled", "outlined", "minimal"] = "filled"
+    user_bubble_bg: str = ""
+    user_bubble_text: str = ""
+    bot_bubble_bg: str = ""
+    bot_bubble_text: str = ""
+    bubble_radius: int = Field(default=14, ge=0, le=28)
+    font_family: Literal["inter", "system", "poppins", "roboto", "mono"] = "inter"
+    font_size: Literal["13", "14", "15", "16"] = "14"
+    show_bot_avatar: bool = True
+    launcher_shape: Literal["circle", "pill", "rounded_square"] = "circle"
+    launcher_label: str = Field(default="", max_length=40)
+    launcher_icon: Literal["chat", "sparkle", "bot", "headset"] = "chat"
+    launcher_pulse: bool = False
     message_formatting: MessageFormattingConfig = Field(default_factory=MessageFormattingConfig)
 
     @field_validator(
@@ -120,6 +133,18 @@ class UIConfig(BaseModel):
         if not HEX_COLOR_RE.match(value.strip()):
             raise ValueError(f"Invalid hex color: {value}")
         return value.strip()
+
+    @field_validator(
+        "user_bubble_bg", "user_bubble_text", "bot_bubble_bg", "bot_bubble_text"
+    )
+    @classmethod
+    def validate_optional_ui_hex(cls, value: str) -> str:
+        cleaned = (value or "").strip()
+        if not cleaned:
+            return ""
+        if not HEX_COLOR_RE.match(cleaned):
+            raise ValueError(f"Invalid hex color: {value}")
+        return cleaned
 
 
 class ContactSupportToolConfig(BaseModel):

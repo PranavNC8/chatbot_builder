@@ -774,6 +774,48 @@ export default function BuilderStudioPage({ projectId, onBack, theme = "light", 
                         <option value="bottom-left">Bottom Left</option>
                       </select>
                     </label>
+                    <label className="field-group">
+                      <span>Launcher Shape</span>
+                      <select
+                        value={ui.launcher_shape || "circle"}
+                        onChange={(e) => updateConfigSection("ui", { launcher_shape: e.target.value })}
+                      >
+                        <option value="circle">Circle</option>
+                        <option value="pill">Pill (With Label)</option>
+                        <option value="rounded_square">Rounded Square</option>
+                      </select>
+                    </label>
+                    <label className="field-group">
+                      <span>Launcher Icon</span>
+                      <select
+                        value={ui.launcher_icon || "chat"}
+                        onChange={(e) => updateConfigSection("ui", { launcher_icon: e.target.value })}
+                      >
+                        <option value="chat">Chat Bubble</option>
+                        <option value="sparkle">Sparkle</option>
+                        <option value="bot">Bot</option>
+                        <option value="headset">Support Headset</option>
+                      </select>
+                    </label>
+                    <label className="field-group">
+                      <span>Launcher Pill Label (Optional)</span>
+                      <input
+                        type="text"
+                        autoComplete="off"
+                        maxLength={40}
+                        placeholder="Falls back to Launcher Text…"
+                        value={ui.launcher_label || ""}
+                        onChange={(e) => updateConfigSection("ui", { launcher_label: e.target.value })}
+                      />
+                    </label>
+                    <label className="toggle-field">
+                      <input
+                        type="checkbox"
+                        checked={Boolean(ui.launcher_pulse)}
+                        onChange={(e) => updateConfigSection("ui", { launcher_pulse: e.target.checked })}
+                      />
+                      <span>Subtle Launcher Pulse</span>
+                    </label>
                     {enableRoles && (
                       <label className="toggle-field">
                         <input
@@ -907,32 +949,181 @@ export default function BuilderStudioPage({ projectId, onBack, theme = "light", 
                   </div>
                 </div>
 
+                <div className="section-card">
+                  <h3>Chat Bubbles &amp; Avatars</h3>
+                  <p className="field-help">
+                    Customize bubble shape, style, and optional user/bot colors (leave blank to inherit your theme palette).
+                  </p>
+                  <div className="form-grid-2">
+                    <label className="field-group">
+                      <span>Bubble Style</span>
+                      <select
+                        value={ui.bubble_style || "filled"}
+                        onChange={(e) => updateConfigSection("ui", { bubble_style: e.target.value })}
+                      >
+                        <option value="filled">Filled (Default)</option>
+                        <option value="outlined">Outlined</option>
+                        <option value="minimal">Minimal</option>
+                      </select>
+                    </label>
+                    <label className="slider-field">
+                      <div className="slider-label-row">
+                        <span>Bubble Radius</span>
+                        <code>{ui.bubble_radius ?? 14}px</code>
+                      </div>
+                      <input
+                        type="range"
+                        min={0}
+                        max={28}
+                        step={1}
+                        value={ui.bubble_radius ?? 14}
+                        onChange={(e) =>
+                          updateConfigSection("ui", { bubble_radius: Number(e.target.value) })
+                        }
+                      />
+                    </label>
+                    <label className="toggle-field">
+                      <input
+                        type="checkbox"
+                        checked={ui.show_bot_avatar !== false}
+                        onChange={(e) =>
+                          updateConfigSection("ui", { show_bot_avatar: e.target.checked })
+                        }
+                      />
+                      <span>Show Bot Avatar Beside Replies</span>
+                    </label>
+                  </div>
+
+                  <div className="color-grid" style={{ marginTop: "12px" }}>
+                    {[
+                      ["user_bubble_bg", "User Bubble Bg", ui.primary_color || "#1D4ED8"],
+                      ["user_bubble_text", "User Bubble Text", "#FFFFFF"],
+                      ["bot_bubble_bg", "Bot Bubble Bg", ui.surface_color || "#F8FAFC"],
+                      ["bot_bubble_text", "Bot Bubble Text", ui.text_color || "#0F172A"],
+                    ].map(([fieldKey, label, fallbackHex]) => (
+                      <label key={fieldKey} className="color-field">
+                        <span>{label}</span>
+                        <div className="color-input-row">
+                          <input
+                            type="color"
+                            aria-label={`${label} color picker`}
+                            value={ui[fieldKey] || fallbackHex}
+                            onChange={(e) => updateConfigSection("ui", { [fieldKey]: e.target.value })}
+                          />
+                          <input
+                            type="text"
+                            aria-label={`${label} hex value`}
+                            autoComplete="off"
+                            spellCheck={false}
+                            placeholder="Inherit…"
+                            value={ui[fieldKey] || ""}
+                            onChange={(e) => updateConfigSection("ui", { [fieldKey]: e.target.value })}
+                          />
+                          {ui[fieldKey] && (
+                            <button
+                              type="button"
+                              className="btn btn-ghost btn-sm"
+                              onClick={() => updateConfigSection("ui", { [fieldKey]: "" })}
+                            >
+                              Reset
+                            </button>
+                          )}
+                        </div>
+                      </label>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="section-card">
+                  <h3>Typography</h3>
+                  <div className="form-grid-2">
+                    <label className="field-group">
+                      <span>Font Family</span>
+                      <select
+                        value={ui.font_family || "inter"}
+                        onChange={(e) => updateConfigSection("ui", { font_family: e.target.value })}
+                      >
+                        <option value="inter">Inter (Default)</option>
+                        <option value="system">System UI</option>
+                        <option value="poppins">Poppins</option>
+                        <option value="roboto">Roboto</option>
+                        <option value="mono">Monospace</option>
+                      </select>
+                    </label>
+                    <label className="field-group">
+                      <span>Base Font Size</span>
+                      <select
+                        value={ui.font_size || "14"}
+                        onChange={(e) => updateConfigSection("ui", { font_size: e.target.value })}
+                      >
+                        <option value="13">13px (Compact)</option>
+                        <option value="14">14px (Standard)</option>
+                        <option value="15">15px (Comfortable)</option>
+                        <option value="16">16px (Large)</option>
+                      </select>
+                    </label>
+                  </div>
+                </div>
+
                 {(() => {
                   const msgFmt = {
                     ...DEFAULT_MESSAGE_FORMATTING,
                     ...(ui.message_formatting || {}),
                   };
-                  const updateMsgFmt = (patch) =>
-                    updateConfigSection("ui", {
-                      message_formatting: {
-                        ...msgFmt,
-                        ...patch,
-                      },
+                  const updateMsgFmt = (patch) => {
+                    setConfig((prev) => {
+                      const prevUi = prev?.ui || {};
+                      const prevFmt = {
+                        ...DEFAULT_MESSAGE_FORMATTING,
+                        ...(prevUi.message_formatting || {}),
+                      };
+                      return {
+                        ...prev,
+                        ui: {
+                          ...prevUi,
+                          message_formatting: {
+                            ...prevFmt,
+                            ...patch,
+                          },
+                        },
+                      };
                     });
+                    setDirty(true);
+                  };
                   const applyPreset = (preset) => {
-                    if (preset === "plain_text") {
+                    if (preset === "clean_minimal") {
                       updateMsgFmt({
-                        preset: "plain_text",
+                        preset: "clean_minimal",
                         strip_code_fences: true,
-                        enable_section_headers: false,
+                        enable_section_headers: true,
                         enable_step_cards: false,
                         enable_bullet_cards: false,
                         dashed_section_dividers: false,
-                        rich_links: false,
+                        rich_links: true,
                       });
-                    } else if (preset === "clean_markdown") {
+                    } else if (preset === "structured_cards") {
                       updateMsgFmt({
-                        preset: "clean_markdown",
+                        preset: "structured_cards",
+                        strip_code_fences: true,
+                        enable_section_headers: true,
+                        enable_step_cards: true,
+                        enable_bullet_cards: true,
+                        dashed_section_dividers: true,
+                        rich_links: true,
+                      });
+                    } else if (preset === "compact") {
+                      updateMsgFmt({
+                        preset: "compact",
+                        strip_code_fences: true,
+                        enable_section_headers: true,
+                        enable_step_cards: true,
+                        enable_bullet_cards: true,
+                        dashed_section_dividers: false,
+                        rich_links: true,
+                      });
+                    } else if (preset === "clean_editorial") {
+                      updateMsgFmt({
+                        preset: "clean_editorial",
                         strip_code_fences: true,
                         enable_section_headers: true,
                         enable_step_cards: false,
@@ -942,12 +1133,13 @@ export default function BuilderStudioPage({ projectId, onBack, theme = "light", 
                       });
                     } else {
                       updateMsgFmt({
-                        preset: "structured_cards",
+                        preset: "adaptive",
                         strip_code_fences: true,
                         enable_section_headers: true,
+                        section_icon: "bar",
                         enable_step_cards: true,
                         enable_bullet_cards: true,
-                        dashed_section_dividers: true,
+                        dashed_section_dividers: false,
                         rich_links: true,
                       });
                     }
@@ -962,12 +1154,14 @@ export default function BuilderStudioPage({ projectId, onBack, theme = "light", 
                         <label className="field-group">
                           <span>Formatting Preset</span>
                           <select
-                            value={msgFmt.preset || "structured_cards"}
+                            value={msgFmt.preset || "adaptive"}
                             onChange={(e) => applyPreset(e.target.value)}
                           >
-                            <option value="structured_cards">Structured Cards (Recommended)</option>
-                            <option value="clean_markdown">Clean Markdown</option>
-                            <option value="plain_text">Plain Text</option>
+                            <option value="adaptive">Adaptive (Smart Hybrid)</option>
+                            <option value="clean_editorial">Clean Editorial</option>
+                            <option value="structured_cards">Structured Cards</option>
+                            <option value="clean_minimal">Clean Minimal</option>
+                            <option value="compact">Compact</option>
                           </select>
                         </label>
                         <label className="field-group">

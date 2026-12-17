@@ -1,15 +1,15 @@
 export const DEFAULT_MESSAGE_FORMATTING = {
-  preset: "structured_cards",
+  preset: "adaptive",
   strip_code_fences: true,
   enable_section_headers: true,
-  section_icon: "none",
+  section_icon: "bar",
   enable_step_cards: true,
   enable_bullet_cards: true,
   rich_links: true,
   defer_tool_cards: true,
   smooth_reveal: true,
   soft_fade_animation: true,
-  dashed_section_dividers: true,
+  dashed_section_dividers: false,
   accent_badge_color: "",
 };
 
@@ -118,36 +118,48 @@ export function parseFormattedSections(rawText, formatting) {
       }
 
       // Step cards: 1. **Title**: description (with optional nested - sub-bullets)
-      const stepMatch = line.match(/^(\d+)\.\s*\*\*([^*]+)\*\*:?\s*(.*)$/);
-      if (stepMatch && fmt.enable_step_cards && fmt.preset !== "clean_minimal") {
+      const boldStepMatch = line.match(/^(\d+)\.\s*\*\*([^*]+)\*\*:?\s*(.*)$/);
+      const plainStepMatch = !boldStepMatch ? line.match(/^(\d+)\.\s+(.+)$/) : null;
+      if (boldStepMatch || plainStepMatch) {
         const stepItems = [];
         while (i < lines.length) {
           const cur = lines[i].trim();
-          const m = cur.match(/^(\d+)\.\s*\*\*([^*]+)\*\*:?\s*(.*)$/);
-          if (!m) break;
-          const descParts = m[3] ? [m[3].trim()] : [];
+          const bm = cur.match(/^(\d+)\.\s*\*\*([^*]+)\*\*:?\s*(.*)$/);
+          const pm = !bm ? cur.match(/^(\d+)\.\s+(.+)$/) : null;
+          if (!bm && !pm) break;
+          const num = bm ? bm[1] : pm[1];
+          const itemTitle = bm ? bm[2].trim() : "";
+          const descParts = bm ? (bm[3] ? [bm[3].trim()] : []) : [pm[2].trim()];
           const subBullets = [];
           i += 1;
           while (i < lines.length) {
             const sub = lines[i].trim();
             if (!sub) break;
-            if (/^(\d+)\.\s*\*\*/.test(sub)) break;
-            const bm = sub.match(/^[-*•]\s+(.+)$/);
-            if (bm) {
-              subBullets.push(bm[1].trim());
+            if (/^(\d+)\.\s+/.test(sub)) break;
+            const sbm = sub.match(/^[-*•]\s+(.+)$/);
+            if (sbm) {
+              subBullets.push(sbm[1].trim());
               i += 1;
             } else {
               break;
             }
           }
           stepItems.push({
-            number: m[1],
-            title: m[2].trim(),
+            number: num,
+            title: itemTitle,
             description: descParts.join(" "),
             subBullets,
           });
         }
-        blocks.push({ type: "steps", items: stepItems });
+        const isAdaptive = fmt.preset === "adaptive";
+        const hasWorkflowSteps =
+          stepItems.length >= 2 &&
+          stepItems.some((it) => Boolean(it.title) || (it.subBullets && it.subBullets.length > 0));
+        const useCards =
+          fmt.enable_step_cards &&
+          fmt.preset !== "clean_minimal" &&
+          (!isAdaptive || hasWorkflowSteps);
+        blocks.push({ type: useCards ? "steps" : "ordered_list", items: stepItems });
         continue;
       }
 
@@ -162,7 +174,14 @@ export function parseFormattedSections(rawText, formatting) {
           bullets.push(bm[1].trim());
           i += 1;
         }
-        blocks.push({ type: "bullets", items: bullets });
+        const isAdaptive = fmt.preset === "adaptive";
+        const isKeyValueList =
+          bullets.length >= 2 && bullets.every((b) => /^\*\*[^*]+\*\*\s*[:—-]/.test(b));
+        const useCards =
+          fmt.enable_bullet_cards &&
+          fmt.preset !== "clean_minimal" &&
+          (!isAdaptive || isKeyValueList);
+        blocks.push({ type: "bullets", items: bullets, useCards });
         continue;
       }
 
@@ -183,3 +202,4 @@ export function parseFormattedSections(rawText, formatting) {
 
   return sections;
 }
+

@@ -33,6 +33,19 @@ const DEFAULT_PUBLIC_CONFIG = {
     window_width_px: 380,
     window_height_px: 580,
     border_radius_px: 16,
+    bubble_style: "filled",
+    user_bubble_bg: "",
+    user_bubble_text: "",
+    bot_bubble_bg: "",
+    bot_bubble_text: "",
+    bubble_radius: 14,
+    font_family: "inter",
+    font_size: "14",
+    show_bot_avatar: true,
+    launcher_shape: "circle",
+    launcher_label: "",
+    launcher_icon: "chat",
+    launcher_pulse: false,
     message_formatting: DEFAULT_MESSAGE_FORMATTING,
   },
   roles: [
@@ -185,6 +198,7 @@ const SectionBadgeIcon = ({ type }) => {
   if (type === "sparkle") return <SparkleIcon size={11} color="var(--cb-primary)" />;
   if (type === "dot") return <span className="bm-sec-dot" aria-hidden="true" />;
   if (type === "chevron") return <span className="bm-sec-chevron" aria-hidden="true">›</span>;
+  if (type === "bar") return <span className="bm-sec-bar" aria-hidden="true" />;
   return null;
 };
 
@@ -218,10 +232,13 @@ const FormattedBotMessage = ({
   const badgeStyle = fmt.accent_badge_color ? { background: fmt.accent_badge_color } : undefined;
   const isCompact = fmt.preset === "compact";
   const isCleanMinimal = fmt.preset === "clean_minimal";
+  const isEditorial = fmt.preset === "clean_editorial";
 
   return (
     <div
       className={`bm-structured-response ${isCompact ? "is-compact" : ""} ${
+        isEditorial ? "is-editorial" : ""
+      } ${
         fmt.soft_fade_animation ? "bm-msg-fade" : ""
       }`}
     >
@@ -287,15 +304,49 @@ const FormattedBotMessage = ({
                 </div>
               ));
             }
+            if (blk.type === "ordered_list") {
+              return (
+                <div key={`olist-${bIdx}`} className="bm-msg-ordered-list">
+                  {blk.items.map((st, sIdx) => (
+                    <div key={`ol-${st.number}-${sIdx}`} className="bm-msg-ordered-item">
+                      <span className="bm-ordered-num" style={fmt.accent_badge_color ? { color: fmt.accent_badge_color } : undefined}>
+                        {st.number}.
+                      </span>
+                      <div className="bm-ordered-body">
+                        {st.title && <strong>{st.title}{st.description ? ": " : ""}</strong>}
+                        {st.description && <span>{renderMarkdownInline(st.description, fmt.rich_links)}</span>}
+                        {st.subBullets && st.subBullets.length > 0 && (
+                          <div className="bm-step-subbullets">
+                            {st.subBullets.map((sb, sbIdx) => (
+                              <div
+                                key={sbIdx}
+                                className={
+                                  fmt.enable_bullet_cards && !isCleanMinimal
+                                    ? "bm-msg-bullet-item"
+                                    : "bm-msg-bullet-plain"
+                                }
+                              >
+                                <span className="bm-bullet-dot">•</span>
+                                <span>{renderMarkdownInline(sb, fmt.rich_links)}</span>
+                              </div>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              );
+            }
             if (blk.type === "bullets") {
+              const useCard =
+                blk.useCards !== undefined
+                  ? blk.useCards
+                  : fmt.enable_bullet_cards && !isCleanMinimal;
               return blk.items.map((item, lIdx) => (
                 <div
                   key={`b-${bIdx}-${lIdx}`}
-                  className={
-                    fmt.enable_bullet_cards && !isCleanMinimal
-                      ? "bm-msg-bullet-item"
-                      : "bm-msg-bullet-plain"
-                  }
+                  className={useCard ? "bm-msg-bullet-item" : "bm-msg-bullet-plain"}
                 >
                   <span className="bm-bullet-dot">•</span>
                   <span>{renderMarkdownInline(item, fmt.rich_links)}</span>
@@ -800,12 +851,32 @@ export function ChatbotWidget({
     await sendText(inputValue);
   };
 
+  const FONT_STACKS = {
+    inter: '"Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif',
+    system: '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif',
+    poppins: '"Poppins", "Inter", -apple-system, sans-serif',
+    roboto: '"Roboto", -apple-system, "Segoe UI", sans-serif',
+    mono: 'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace',
+  };
+  const bubbleStyle = ui.bubble_style || "filled";
+  const launcherShape = ui.launcher_shape || "circle";
+  const launcherIcon = ui.launcher_icon || "chat";
+  const showBotAvatar = ui.show_bot_avatar !== false;
+  const resolvedLauncherLabel = (ui.launcher_label || ui.launcher_text || config.bot_name || "Ask Support AI").trim();
+
   const rootStyle = {
     "--cb-primary": ui.primary_color || "#1D4ED8",
     "--cb-accent": ui.accent_color || "#10B981",
     "--cb-bg": ui.bg_color || ui.background_color || "#FFFFFF",
     "--cb-surface": ui.surface_color || "#F8FAFC",
     "--cb-text": ui.text_color || "#0F172A",
+    "--cb-user-bubble-bg": ui.user_bubble_bg || ui.primary_color || "#1D4ED8",
+    "--cb-user-bubble-text": ui.user_bubble_text || "#FFFFFF",
+    "--cb-bot-bubble-bg": ui.bot_bubble_bg || ui.surface_color || "#F8FAFC",
+    "--cb-bot-bubble-text": ui.bot_bubble_text || ui.text_color || "#0F172A",
+    "--cb-bubble-radius": `${ui.bubble_radius ?? 14}px`,
+    "--cb-font-family": FONT_STACKS[ui.font_family] || FONT_STACKS.inter,
+    "--cb-font-size": `${ui.font_size || "14"}px`,
     "--cb-width": `${ui.window_width_px || 380}px`,
     "--cb-height": `${ui.window_height_px || 580}px`,
     "--cb-radius": `${ui.border_radius_px ?? 16}px`,
@@ -850,7 +921,7 @@ export function ChatbotWidget({
     .join("");
 
   return (
-    <div className={`bm-widget-root ${positionClass}`} style={rootStyle}>
+    <div className={`bm-widget-root ${positionClass} bm-bubble-${bubbleStyle}`} style={rootStyle}>
       {isOpen && (
         <div className="bm-widget-container" role="dialog" aria-label={config.bot_name}>
           <div className={`bm-header ${screen === "home" ? "bm-header-home" : "bm-header-chat"}`}>
@@ -1040,9 +1111,11 @@ export function ChatbotWidget({
               {messages.map((msg) =>
                 msg.sender === "bot" ? (
                   <div key={msg.id} className="bm-msg-row bm-bot">
-                    <div className="bm-msg-avatar">
-                      <BotAvatarLogo logoUrl={ui.logo_data_url} alt={config.bot_name} size={18} />
-                    </div>
+                    {showBotAvatar && (
+                      <div className="bm-msg-avatar">
+                        <BotAvatarLogo logoUrl={ui.logo_data_url} alt={config.bot_name} size={18} />
+                      </div>
+                    )}
                     <div className="bm-msg-bubble">
                       <FormattedBotMessage
                         text={msg.text}
@@ -1209,7 +1282,9 @@ export function ChatbotWidget({
 
       <button
         type="button"
-        className={`bm-launcher-btn ${launcherStyleClass} ${isOpen ? "is-open" : ""} ${
+        className={`bm-launcher-btn ${launcherStyleClass} bm-launcher-shape-${launcherShape} ${
+          ui.launcher_pulse && !isOpen ? "bm-launcher-pulse" : ""
+        } ${isOpen ? "is-open" : ""} ${
           isTeaserActive ? "is-expanded" : ""
         }`}
         onClick={() => {
@@ -1218,8 +1293,8 @@ export function ChatbotWidget({
         }}
         onMouseEnter={() => setHasInteracted(true)}
         onFocus={() => setHasInteracted(true)}
-        aria-label={isOpen ? `Close ${config.bot_name}` : `Open ${config.bot_name}`}
-        title={ui.launcher_text || config.bot_name}
+        aria-label={isOpen ? `Close ${config.bot_name}` : resolvedLauncherLabel}
+        title={resolvedLauncherLabel}
       >
         {isOpen ? (
           <svg
@@ -1238,13 +1313,36 @@ export function ChatbotWidget({
         ) : (
           <>
             <span className="bm-launcher-icon-wrap">
-              <BotAvatarLogo logoUrl={ui.logo_data_url} alt={config.bot_name} size={24} />
+              {ui.logo_data_url ? (
+                <BotAvatarLogo logoUrl={ui.logo_data_url} alt={config.bot_name} size={24} />
+              ) : launcherIcon === "sparkle" ? (
+                <SparkleIcon size={22} color="#FFFFFF" />
+              ) : launcherIcon === "bot" ? (
+                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <rect x="3" y="11" width="18" height="10" rx="2" />
+                  <circle cx="12" cy="5" r="2" />
+                  <path d="M12 7v4" />
+                  <line x1="8" y1="16" x2="8" y2="16" />
+                  <line x1="16" y1="16" x2="16" y2="16" />
+                </svg>
+              ) : launcherIcon === "headset" ? (
+                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <path d="M3 18v-6a9 9 0 0 1 18 0v6" />
+                  <path d="M21 19a2 2 0 0 1-2 2h-1a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2h3zM3 19a2 2 0 0 0 2 2h1a2 2 0 0 0 2-2v-3a2 2 0 0 0-2-2H3z" />
+                </svg>
+              ) : (
+                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
+                </svg>
+              )}
               <span className="bm-launcher-badge-dot" title="AI Assistant Online" />
             </span>
-            <span className="bm-launcher-label">
-              <span className="bm-launcher-text">{ui.launcher_text || config.bot_name}</span>
-              <SparkleIcon size={14} color="var(--cb-accent)" className="bm-launcher-sparkle" />
-            </span>
+            {(launcherShape === "pill" || launcherShape === "circle") && (
+              <span className="bm-launcher-label">
+                <span className="bm-launcher-text">{resolvedLauncherLabel}</span>
+                <SparkleIcon size={14} color="var(--cb-accent)" className="bm-launcher-sparkle" />
+              </span>
+            )}
           </>
         )}
       </button>
