@@ -1,3 +1,4 @@
+import asyncio
 from collections import defaultdict, deque
 import json
 import threading
@@ -141,7 +142,8 @@ async def public_widget_chat_stream(
 
     bot_cfg_cls = _get_bot_config_class()
     cfg = bot_cfg_cls.model_validate(project.config_json)
-    quota_err = check_daily_quota(
+    quota_err = await asyncio.to_thread(
+        check_daily_quota,
         project.id,
         cfg.guardrails.max_daily_requests,
         cfg.guardrails.max_daily_tokens,

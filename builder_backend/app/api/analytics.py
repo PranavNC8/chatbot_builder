@@ -1,3 +1,4 @@
+import asyncio
 import textwrap
 from typing import List
 
@@ -98,36 +99,37 @@ def _build_transcript_pdf(project_name: str, session_doc: dict) -> bytes:
 
 
 @router.get("/analytics")
-def get_project_analytics(
+async def get_project_analytics(
     project_id: str,
     days: str = "30",
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
     _get_owned_project(db, project_id, current_user.id)
-    return aggregate_analytics(project_id, days=days)
+    return await asyncio.to_thread(aggregate_analytics, project_id, days=days)
 
 
 @router.get("/history")
-def get_project_history(
+async def get_project_history(
     project_id: str,
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
     _get_owned_project(db, project_id, current_user.id)
-    return {"sessions": list_chat_sessions(project_id)}
+    sessions = await asyncio.to_thread(list_chat_sessions, project_id)
+    return {"sessions": sessions}
 
 
 @router.get("/history/{file_name}")
 @router.get("/analytics/sessions/{file_name}")
-def get_project_chat_session(
+async def get_project_chat_session(
     project_id: str,
     file_name: str,
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
     _get_owned_project(db, project_id, current_user.id)
-    doc = get_chat_session(project_id, file_name)
+    doc = await asyncio.to_thread(get_chat_session, project_id, file_name)
     if doc is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Chat session not found")
     return doc
@@ -135,18 +137,18 @@ def get_project_chat_session(
 
 @router.get("/history/{file_name}/pdf")
 @router.get("/analytics/sessions/{file_name}/pdf")
-def export_chat_session_pdf(
+async def export_chat_session_pdf(
     project_id: str,
     file_name: str,
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
     project = _get_owned_project(db, project_id, current_user.id)
-    doc = get_chat_session(project_id, file_name)
+    doc = await asyncio.to_thread(get_chat_session, project_id, file_name)
     if doc is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Chat session not found")
 
-    pdf_bytes = _build_transcript_pdf(project.name, doc)
+    pdf_bytes = await asyncio.to_thread(_build_transcript_pdf, project.name, doc)
     stem = file_name[:-5] if file_name.endswith(".json") else file_name
     return Response(
         content=pdf_bytes,

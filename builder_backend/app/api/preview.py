@@ -363,7 +363,7 @@ def stream_project_chat(
     async def event_generator() -> AsyncGenerator[str, None]:
         t_start = time.perf_counter()
 
-        def _record(
+        async def _record(
             assistant_response: str,
             resolution_source: str,
             provider: str,
@@ -377,7 +377,8 @@ def stream_project_chat(
             if source != "public_widget":
                 return
             try:
-                log_chat_turn(
+                await asyncio.to_thread(
+                    log_chat_turn,
                     project_id=project.id,
                     client_ip=client_ip,
                     session_id=session_id,
@@ -401,7 +402,7 @@ def stream_project_chat(
         # 1. Greeting fast-path (whole-message only, <= 4 words)
         if _is_whole_greeting(clean_query):
             reply = cfg.identity.greeting_response
-            _record(reply, "greeting", "local_rule", "greeting")
+            await _record(reply, "greeting", "local_rule", "greeting")
             yield f"event: token\ndata: {json.dumps({'text': reply})}\n\n"
             yield f"event: done\ndata: {json.dumps({'model': 'greeting', 'role': active_role})}\n\n"
             return
@@ -416,7 +417,7 @@ def stream_project_chat(
                 )
                 if pattern.search(clean_query):
                     reply = cfg.identity.out_of_domain_message
-                    _record(reply, "guardrail", "local_rule", "guardrail")
+                    await _record(reply, "guardrail", "local_rule", "guardrail")
                     yield f"event: token\ndata: {json.dumps({'text': reply})}\n\n"
                     yield f"event: done\ndata: {json.dumps({'model': 'guardrail', 'role': active_role})}\n\n"
                     return
@@ -431,7 +432,7 @@ def stream_project_chat(
             threshold=cfg.rag.faq_cache_threshold,
         )
         if faq_hit and faq_hit.get("answer"):
-            _record(faq_hit["answer"], "faq_cache", "local_cache", EMBEDDING_MODEL_NAME)
+            await _record(faq_hit["answer"], "faq_cache", "local_cache", EMBEDDING_MODEL_NAME)
             yield f"event: token\ndata: {json.dumps({'text': faq_hit['answer']})}\n\n"
             yield f"event: done\ndata: {json.dumps({'model': 'faq_cache', 'role': active_role})}\n\n"
             return
@@ -467,7 +468,7 @@ def stream_project_chat(
             ]
             if enabled_tools:
                 summary_text = "Here are the official details from our support & links directory:"
-                _record(summary_text, "tool", "local_tool", ",".join(enabled_tools))
+                await _record(summary_text, "tool", "local_tool", ",".join(enabled_tools))
                 yield f"event: tool_card\ndata: {json.dumps({'tools': enabled_tools})}\n\n"
                 yield f"event: token\ndata: {json.dumps({'text': summary_text})}\n\n"
                 yield f"event: done\ndata: {json.dumps({'model': 'tool:' + ','.join(enabled_tools), 'role': active_role})}\n\n"
@@ -517,7 +518,7 @@ def stream_project_chat(
                     cfg.identity.fallback_error_message
                     or "I'm having trouble connecting right now. Please try again in a moment."
                 )
-                _record(
+                await _record(
                     friendly_msg,
                     "llm",
                     primary.provider,
@@ -572,11 +573,11 @@ def stream_project_chat(
                         (sum(len(str(m.get("content", ""))) for m in messages) + len(full_reply)) // 4,
                     )
                     try:
-                        record_daily_usage(project.id, est_tokens)
+                        await asyncio.to_thread(record_daily_usage, project.id, est_tokens)
                     except Exception as quota_exc:
                         logger.warning("Failed to record daily usage for %s: %s", project.id, quota_exc)
                 model_tag = f"{ep['provider']}:{ep['model']}"
-                _record(
+                await _record(
                     full_reply,
                     "llm",
                     ep["provider"],
@@ -600,7 +601,7 @@ def stream_project_chat(
                 error_details.append(diag_msg)
                 if yielded_tokens:
                     err_model_tag = f"{ep['provider']}:{ep['model']}"
-                    _record(
+                    await _record(
                         "".join(collected_chunks),
                         "llm",
                         ep["provider"],
@@ -625,7 +626,7 @@ def stream_project_chat(
                 cfg.identity.fallback_error_message
                 or "I'm having trouble connecting right now. Please try again in a moment."
             )
-            _record(
+            await _record(
                 friendly_msg,
                 "llm",
                 "none",
