@@ -292,6 +292,7 @@ function PreviewSectionIcon({ type }) {
   if (type === "sparkle") return <Sparkles size={11} aria-hidden="true" />;
   if (type === "dot") return <span className="pv-sec-dot" aria-hidden="true" />;
   if (type === "chevron") return <span className="pv-sec-chevron" aria-hidden="true">›</span>;
+  if (type === "bar") return <span className="pv-sec-bar" aria-hidden="true" />;
   return null;
 }
 
@@ -302,10 +303,13 @@ function FormattedPreviewMessage({ text, formatting = null }) {
   const badgeStyle = fmt.accent_badge_color ? { background: fmt.accent_badge_color } : undefined;
   const isCompact = fmt.preset === "compact";
   const isCleanMinimal = fmt.preset === "clean_minimal";
+  const isEditorial = fmt.preset === "clean_editorial";
 
   return (
     <div
       className={`pv-structured-response ${isCompact ? "is-compact" : ""} ${
+        isEditorial ? "is-editorial" : ""
+      } ${
         fmt.soft_fade_animation ? "pv-msg-fade" : ""
       }`}
     >
@@ -370,6 +374,40 @@ function FormattedPreviewMessage({ text, formatting = null }) {
                   </div>
                 </div>
               ));
+            }
+            if (blk.type === "ordered_list") {
+              return (
+                <div key={`olist-${bIdx}`} className="pv-msg-ordered-list">
+                  {blk.items.map((st, sIdx) => (
+                    <div key={`ol-${st.number}-${sIdx}`} className="pv-msg-ordered-item">
+                      <span className="pv-ordered-num" style={fmt.accent_badge_color ? { color: fmt.accent_badge_color } : undefined}>
+                        {st.number}.
+                      </span>
+                      <div className="pv-ordered-body">
+                        {st.title && <strong>{st.title}{st.description ? ": " : ""}</strong>}
+                        {st.description && <span>{renderInlineMarkdown(st.description, fmt.rich_links)}</span>}
+                        {st.subBullets && st.subBullets.length > 0 && (
+                          <div className="pv-step-subbullets">
+                            {st.subBullets.map((sb, sbIdx) => (
+                              <div
+                                key={sbIdx}
+                                className={
+                                  fmt.enable_bullet_cards && !isCleanMinimal
+                                    ? "pv-msg-bullet-item"
+                                    : "pv-msg-bullet-plain"
+                                }
+                              >
+                                <span className="pv-bullet-dot">•</span>
+                                <span>{renderInlineMarkdown(sb, fmt.rich_links)}</span>
+                              </div>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              );
             }
             if (blk.type === "bullets") {
               return blk.items.map((item, lIdx) => (

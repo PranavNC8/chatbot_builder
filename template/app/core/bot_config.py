@@ -68,17 +68,17 @@ class RoleConfig(BaseModel):
 
 
 class MessageFormattingConfig(BaseModel):
-    preset: Literal["structured_cards", "clean_minimal", "compact"] = "structured_cards"
+    preset: Literal["clean_editorial", "structured_cards", "clean_minimal", "compact"] = "clean_editorial"
     strip_code_fences: bool = True
     enable_section_headers: bool = True
-    section_icon: Literal["none", "sparkle", "dot", "chevron"] = "none"
-    enable_step_cards: bool = True
-    enable_bullet_cards: bool = True
+    section_icon: Literal["none", "sparkle", "dot", "chevron", "bar"] = "none"
+    enable_step_cards: bool = False
+    enable_bullet_cards: bool = False
     rich_links: bool = True
     defer_tool_cards: bool = True
     smooth_reveal: bool = True
     soft_fade_animation: bool = True
-    dashed_section_dividers: bool = True
+    dashed_section_dividers: bool = False
     accent_badge_color: str = ""
 
     @field_validator("accent_badge_color")

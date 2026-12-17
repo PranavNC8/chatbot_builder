@@ -912,27 +912,30 @@ export default function BuilderStudioPage({ projectId, onBack, theme = "light", 
                     ...DEFAULT_MESSAGE_FORMATTING,
                     ...(ui.message_formatting || {}),
                   };
-                  const updateMsgFmt = (patch) =>
-                    updateConfigSection("ui", {
-                      message_formatting: {
-                        ...msgFmt,
-                        ...patch,
-                      },
+                  const updateMsgFmt = (patch) => {
+                    setConfig((prev) => {
+                      const prevUi = prev?.ui || {};
+                      const prevFmt = {
+                        ...DEFAULT_MESSAGE_FORMATTING,
+                        ...(prevUi.message_formatting || {}),
+                      };
+                      return {
+                        ...prev,
+                        ui: {
+                          ...prevUi,
+                          message_formatting: {
+                            ...prevFmt,
+                            ...patch,
+                          },
+                        },
+                      };
                     });
+                    setDirty(true);
+                  };
                   const applyPreset = (preset) => {
-                    if (preset === "plain_text") {
+                    if (preset === "clean_minimal") {
                       updateMsgFmt({
-                        preset: "plain_text",
-                        strip_code_fences: true,
-                        enable_section_headers: false,
-                        enable_step_cards: false,
-                        enable_bullet_cards: false,
-                        dashed_section_dividers: false,
-                        rich_links: false,
-                      });
-                    } else if (preset === "clean_markdown") {
-                      updateMsgFmt({
-                        preset: "clean_markdown",
+                        preset: "clean_minimal",
                         strip_code_fences: true,
                         enable_section_headers: true,
                         enable_step_cards: false,
@@ -940,7 +943,7 @@ export default function BuilderStudioPage({ projectId, onBack, theme = "light", 
                         dashed_section_dividers: false,
                         rich_links: true,
                       });
-                    } else {
+                    } else if (preset === "structured_cards") {
                       updateMsgFmt({
                         preset: "structured_cards",
                         strip_code_fences: true,
@@ -948,6 +951,26 @@ export default function BuilderStudioPage({ projectId, onBack, theme = "light", 
                         enable_step_cards: true,
                         enable_bullet_cards: true,
                         dashed_section_dividers: true,
+                        rich_links: true,
+                      });
+                    } else if (preset === "compact") {
+                      updateMsgFmt({
+                        preset: "compact",
+                        strip_code_fences: true,
+                        enable_section_headers: true,
+                        enable_step_cards: true,
+                        enable_bullet_cards: true,
+                        dashed_section_dividers: false,
+                        rich_links: true,
+                      });
+                    } else {
+                      updateMsgFmt({
+                        preset: "clean_editorial",
+                        strip_code_fences: true,
+                        enable_section_headers: true,
+                        enable_step_cards: false,
+                        enable_bullet_cards: false,
+                        dashed_section_dividers: false,
                         rich_links: true,
                       });
                     }
@@ -962,12 +985,13 @@ export default function BuilderStudioPage({ projectId, onBack, theme = "light", 
                         <label className="field-group">
                           <span>Formatting Preset</span>
                           <select
-                            value={msgFmt.preset || "structured_cards"}
+                            value={msgFmt.preset || "clean_editorial"}
                             onChange={(e) => applyPreset(e.target.value)}
                           >
-                            <option value="structured_cards">Structured Cards (Recommended)</option>
-                            <option value="clean_markdown">Clean Markdown</option>
-                            <option value="plain_text">Plain Text</option>
+                            <option value="clean_editorial">Clean Editorial (Recommended)</option>
+                            <option value="structured_cards">Structured Cards</option>
+                            <option value="clean_minimal">Clean Minimal</option>
+                            <option value="compact">Compact</option>
                           </select>
                         </label>
                         <label className="field-group">

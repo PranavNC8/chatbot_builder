@@ -48,17 +48,17 @@
         "window_height_px": 580,
         "border_radius_px": 16,
         "message_formatting": {
-            "preset": "structured_cards",
+            "preset": "clean_editorial",
             "strip_code_fences": true,
             "enable_section_headers": true,
             "section_icon": "none",
-            "enable_step_cards": true,
-            "enable_bullet_cards": true,
+            "enable_step_cards": false,
+            "enable_bullet_cards": false,
             "rich_links": true,
             "defer_tool_cards": true,
             "smooth_reveal": true,
             "soft_fade_animation": true,
-            "dashed_section_dividers": true,
+            "dashed_section_dividers": false,
             "accent_badge_color": ""
         }
     },
