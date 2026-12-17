@@ -19,6 +19,12 @@ import {
   X,
 } from "lucide-react";
 import { streamPreviewChat } from "../api/studioClient";
+import {
+  mergeMessageFormatting,
+  nextWordBoundaryIndex,
+  parseFormattedSections,
+  safeHttpUrl,
+} from "../utils/messageFormatting";
 
 function getPreviewSessionId() {
   if (typeof window === "undefined" || !window.sessionStorage) return "preview-session";
@@ -219,116 +225,183 @@ function PreviewToolCards({ tools = [], toolsConfig = {}, companyName = "" }) {
   );
 }
 
-function renderInlineMarkdown(text) {
+function renderInlineMarkdown(text, richLinks = true) {
   if (!text) return null;
-  const linkRe = /\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g;
+  const linkRe = /\[([^\]]+)\]\(([^\s)]+)\)/g;
   const parts = [];
   let last = 0;
   let m;
   while ((m = linkRe.exec(text)) !== null) {
     if (m.index > last) parts.push({ type: "text", val: text.slice(last, m.index) });
-    parts.push({ type: "link", label: m[1], url: m[2] });
+    const safeUrl = safeHttpUrl(m[2]);
+    if (safeUrl) {
+      parts.push({ type: "link", label: m[1], url: safeUrl });
+    } else {
+      parts.push({ type: "text", val: m[1] });
+    }
     last = linkRe.lastIndex;
   }
   if (last < text.length) parts.push({ type: "text", val: text.slice(last) });
 
-  const renderBold = (str, prefix) =>
-    str.split(/(\*\*[^*]+\*\*)/g).map((tok, i) =>
-      tok.startsWith("**") && tok.endsWith("**") ? (
-        <strong key={`${prefix}-b-${i}`}>{tok.slice(2, -2)}</strong>
-      ) : (
-        tok
-      )
-    );
+  const renderBoldAndUrls = (str, prefix) =>
+    str.split(/(\*\*[^*]+\*\*)/g).map((tok, i) => {
+      if (tok.startsWith("**") && tok.endsWith("**")) {
+        return <strong key={`${prefix}-b-${i}`}>{tok.slice(2, -2)}</strong>;
+      }
+      const urlTokens = tok.split(/(https?:\/\/[^\s<]+)/g);
+      if (urlTokens.length > 1) {
+        return urlTokens.map((u, uIdx) => {
+          const safeU = /^https?:\/\//.test(u) ? safeHttpUrl(u.replace(/[.,;)]+$/, "")) : null;
+          if (safeU) {
+            return (
+              <a
+                key={`${prefix}-u-${uIdx}`}
+                href={safeU}
+                target="_blank"
+                rel="noreferrer"
+                className={richLinks ? "pv-md-link" : "pv-md-link-plain"}
+              >
+                {safeU}
+              </a>
+            );
+          }
+          return u;
+        });
+      }
+      return tok;
+    });
 
   return parts.map((p, idx) =>
     p.type === "link" ? (
-      <a key={`lnk-${idx}`} href={p.url} target="_blank" rel="noreferrer" className="pv-md-link">
+      <a
+        key={`lnk-${idx}`}
+        href={p.url}
+        target="_blank"
+        rel="noreferrer"
+        className={richLinks ? "pv-md-link" : "pv-md-link-plain"}
+      >
         {p.label}
       </a>
     ) : (
-      <React.Fragment key={`txt-${idx}`}>{renderBold(p.val, `t-${idx}`)}</React.Fragment>
+      <React.Fragment key={`txt-${idx}`}>{renderBoldAndUrls(p.val, `t-${idx}`)}</React.Fragment>
     )
   );
 }
 
-function FormattedPreviewMessage({ text }) {
-  if (!text) return <span>...</span>;
-  const lines = text.split("\n");
-  const blocks = [];
-  let listItems = [];
-  let listType = null;
+function PreviewSectionIcon({ type }) {
+  if (type === "sparkle") return <Sparkles size={11} aria-hidden="true" />;
+  if (type === "dot") return <span className="pv-sec-dot" aria-hidden="true" />;
+  if (type === "chevron") return <span className="pv-sec-chevron" aria-hidden="true">›</span>;
+  return null;
+}
 
-  const flushList = () => {
-    if (listItems.length > 0) {
-      blocks.push({ type: listType, items: listItems });
-      listItems = [];
-      listType = null;
-    }
-  };
-
-  for (const raw of lines) {
-    const line = raw.trim();
-    if (!line) {
-      flushList();
-      continue;
-    }
-    const bulletMatch = line.match(/^[-*•]\s+(.+)$/);
-    const numMatch = line.match(/^(\d+)\.\s+(.+)$/);
-    const headingMatch = line.match(/^#{1,3}\s+(.+)$/);
-
-    if (headingMatch) {
-      flushList();
-      blocks.push({ type: "heading", text: headingMatch[1] });
-    } else if (bulletMatch) {
-      if (listType && listType !== "ul") flushList();
-      listType = "ul";
-      listItems.push(bulletMatch[1]);
-    } else if (numMatch) {
-      if (listType && listType !== "ol") flushList();
-      listType = "ol";
-      listItems.push(numMatch[2]);
-    } else {
-      flushList();
-      blocks.push({ type: "p", text: line });
-    }
-  }
-  flushList();
+function FormattedPreviewMessage({ text, formatting = null }) {
+  if (!text) return <span>…</span>;
+  const fmt = mergeMessageFormatting(formatting);
+  const sections = parseFormattedSections(text, fmt);
+  const badgeStyle = fmt.accent_badge_color ? { background: fmt.accent_badge_color } : undefined;
+  const isCompact = fmt.preset === "compact";
+  const isCleanMinimal = fmt.preset === "clean_minimal";
 
   return (
-    <div className="pv-md-body">
-      {blocks.map((b, idx) => {
-        if (b.type === "heading") {
-          return (
-            <div key={idx} className="pv-md-heading">
-              {renderInlineMarkdown(b.text)}
+    <div
+      className={`pv-structured-response ${isCompact ? "is-compact" : ""} ${
+        fmt.soft_fade_animation ? "pv-msg-fade" : ""
+      }`}
+    >
+      {sections.map((sec, secIdx) => (
+        <div
+          key={`sec-${secIdx}`}
+          className={`pv-msg-section-block ${
+            fmt.dashed_section_dividers && secIdx > 0 ? "is-dashed" : ""
+          }`}
+        >
+          {sec.title && (
+            <div className="pv-msg-section-title">
+              <PreviewSectionIcon type={fmt.section_icon} />
+              <span>{sec.title}</span>
             </div>
-          );
-        }
-        if (b.type === "ul") {
-          return (
-            <ul key={idx} className="pv-md-list">
-              {b.items.map((it, i) => (
-                <li key={i}>{renderInlineMarkdown(it)}</li>
-              ))}
-            </ul>
-          );
-        }
-        if (b.type === "ol") {
-          return (
-            <ol key={idx} className="pv-md-list pv-md-ol">
-              {b.items.map((it, i) => (
-                <li key={i}>{renderInlineMarkdown(it)}</li>
-              ))}
-            </ol>
-          );
-        }
-        return (
-          <p key={idx} className="pv-md-p">
-            {renderInlineMarkdown(b.text)}
-          </p>
-        );
-      })}
+          )}
+
+          {sec.blocks.map((blk, bIdx) => {
+            if (blk.type === "table") {
+              return (
+                <div key={`tbl-${bIdx}`} className="pv-msg-table-wrap">
+                  <table className="pv-msg-table">
+                    <thead>
+                      <tr>
+                        {blk.headers.map((h, hi) => (
+                          <th key={hi}>{renderInlineMarkdown(h, fmt.rich_links)}</th>
+                        ))}
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {blk.rows.map((row, ri) => (
+                        <tr key={ri}>
+                          {row.map((cell, ci) => (
+                            <td key={ci}>{renderInlineMarkdown(cell, fmt.rich_links)}</td>
+                          ))}
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              );
+            }
+            if (blk.type === "steps") {
+              return blk.items.map((st, sIdx) => (
+                <div key={`step-${st.number}-${sIdx}`} className="pv-msg-step-card">
+                  <span className="pv-step-num" style={badgeStyle}>
+                    {st.number}
+                  </span>
+                  <div className="pv-step-body">
+                    <strong>{st.title}</strong>
+                    {st.description && <span>{renderInlineMarkdown(st.description, fmt.rich_links)}</span>}
+                    {st.subBullets && st.subBullets.length > 0 && (
+                      <div className="pv-step-subbullets">
+                        {st.subBullets.map((sb, sbIdx) => (
+                          <div key={sbIdx} className="pv-msg-bullet-item">
+                            <span className="pv-bullet-dot">•</span>
+                            <span>{renderInlineMarkdown(sb, fmt.rich_links)}</span>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                </div>
+              ));
+            }
+            if (blk.type === "bullets") {
+              return blk.items.map((item, lIdx) => (
+                <div
+                  key={`b-${bIdx}-${lIdx}`}
+                  className={
+                    fmt.enable_bullet_cards && !isCleanMinimal
+                      ? "pv-msg-bullet-item"
+                      : "pv-msg-bullet-plain"
+                  }
+                >
+                  <span className="pv-bullet-dot">•</span>
+                  <span>{renderInlineMarkdown(item, fmt.rich_links)}</span>
+                </div>
+              ));
+            }
+            if (blk.type === "heading") {
+              return (
+                <div key={`h-${bIdx}`} className="pv-msg-section-title">
+                  <PreviewSectionIcon type={fmt.section_icon} />
+                  <span>{renderInlineMarkdown(blk.text, fmt.rich_links)}</span>
+                </div>
+              );
+            }
+            return (
+              <p key={`p-${bIdx}`} className="pv-md-p">
+                {renderInlineMarkdown(blk.text, fmt.rich_links)}
+              </p>
+            );
+          })}
+        </div>
+      ))}
     </div>
   );
 }
@@ -364,9 +437,18 @@ export default function LivePreviewWidget({
   const chatEndRef = useRef(null);
   const abortControllerRef = useRef(null);
   const streamGenRef = useRef(0);
+  const rafRef = useRef(null);
+
+  const cancelRevealRaf = () => {
+    if (rafRef.current) {
+      cancelAnimationFrame(rafRef.current);
+      rafRef.current = null;
+    }
+  };
 
   useEffect(() => {
     streamGenRef.current += 1;
+    cancelRevealRaf();
     if (abortControllerRef.current) {
       abortControllerRef.current.abort();
       abortControllerRef.current = null;
@@ -379,7 +461,15 @@ export default function LivePreviewWidget({
   }, [resetKey, projectId]);
 
   useEffect(() => {
+    if (screen !== "chat") {
+      cancelRevealRaf();
+    }
+  }, [screen]);
+
+  useEffect(() => {
     return () => {
+      streamGenRef.current += 1;
+      cancelRevealRaf();
       if (abortControllerRef.current) {
         abortControllerRef.current.abort();
       }
@@ -490,8 +580,11 @@ export default function LivePreviewWidget({
     }));
 
     let accumulated = "";
+    let displayed = "";
+    let streamFinished = false;
     let resolvedModel = "";
     let resolvedTools = [];
+    const fmt = mergeMessageFormatting(ui.message_formatting);
 
     const secretsOverride = {};
     if (secretsInput && typeof secretsInput === "object") {
@@ -501,11 +594,44 @@ export default function LivePreviewWidget({
     }
 
     const gen = ++streamGenRef.current;
+    cancelRevealRaf();
     if (abortControllerRef.current) {
       abortControllerRef.current.abort();
     }
     const controller = new AbortController();
     abortControllerRef.current = controller;
+
+    const patchBotMsg = (text, model, tools, streamingFlag) => {
+      setChatsByRole((prev) => ({
+        ...prev,
+        [targetRoleId]: (prev[targetRoleId] || []).map((m) =>
+          m.id === botMsgId ? { ...m, text, model, tools, isStreaming: streamingFlag } : m
+        ),
+      }));
+    };
+
+    const stepReveal = () => {
+      if (streamGenRef.current !== gen) {
+        rafRef.current = null;
+        return;
+      }
+      if (displayed.length < accumulated.length) {
+        const nextIdx = nextWordBoundaryIndex(accumulated, displayed.length);
+        displayed = accumulated.slice(0, nextIdx);
+        patchBotMsg(displayed, resolvedModel || "streaming...", resolvedTools, true);
+        rafRef.current = requestAnimationFrame(stepReveal);
+      } else if (!streamFinished) {
+        rafRef.current = requestAnimationFrame(stepReveal);
+      } else {
+        rafRef.current = null;
+        patchBotMsg(
+          accumulated || identity.fallback_error_message || "No response.",
+          resolvedModel || "completed",
+          resolvedTools,
+          false
+        );
+      }
+    };
 
     try {
       await streamPreviewChat(
@@ -524,12 +650,12 @@ export default function LivePreviewWidget({
           onToken: (tok) => {
             if (streamGenRef.current !== gen) return;
             accumulated += tok;
-            setChatsByRole((prev) => ({
-              ...prev,
-              [targetRoleId]: (prev[targetRoleId] || []).map((m) =>
-                m.id === botMsgId ? { ...m, text: accumulated } : m
-              ),
-            }));
+            if (!fmt.smooth_reveal) {
+              displayed = accumulated;
+              patchBotMsg(displayed, resolvedModel || "streaming...", resolvedTools, true);
+            } else if (!rafRef.current) {
+              rafRef.current = requestAnimationFrame(stepReveal);
+            }
           },
           onToolCall: (tools) => {
             resolvedTools = Array.from(new Set([...resolvedTools, ...(tools || [])]));
@@ -546,19 +672,18 @@ export default function LivePreviewWidget({
         }
       );
 
-      setChatsByRole((prev) => ({
-        ...prev,
-        [targetRoleId]: (prev[targetRoleId] || []).map((m) =>
-          m.id === botMsgId
-            ? {
-                ...m,
-                text: accumulated || identity.fallback_error_message || "No response.",
-                model: resolvedModel || "completed",
-                tools: resolvedTools,
-              }
-            : m
-        ),
-      }));
+      streamFinished = true;
+      if (!fmt.smooth_reveal || displayed.length >= accumulated.length) {
+        cancelRevealRaf();
+        patchBotMsg(
+          accumulated || identity.fallback_error_message || "No response.",
+          resolvedModel || "completed",
+          resolvedTools,
+          false
+        );
+      } else if (!rafRef.current) {
+        rafRef.current = requestAnimationFrame(stepReveal);
+      }
     } catch (err) {
       if (err?.name === "AbortError" || streamGenRef.current !== gen) {
         return;
@@ -782,17 +907,18 @@ export default function LivePreviewWidget({
                   >
                     <div className="pv-msg-bubble">
                       {msg.sender === "bot" ? (
-                        <FormattedPreviewMessage text={msg.text} />
+                        <FormattedPreviewMessage text={msg.text} formatting={ui.message_formatting} />
                       ) : (
                         <div className="pv-msg-text">{msg.text}</div>
                       )}
-                      {msg.sender === "bot" && (
-                        <PreviewToolCards
-                          tools={msg.tools}
-                          toolsConfig={config?.tools}
-                          companyName={identity.company_name}
-                        />
-                      )}
+                      {msg.sender === "bot" &&
+                        !(mergeMessageFormatting(ui.message_formatting).defer_tool_cards && msg.isStreaming) && (
+                          <PreviewToolCards
+                            tools={msg.tools}
+                            toolsConfig={config?.tools}
+                            companyName={identity.company_name}
+                          />
+                        )}
                       {msg.sender === "bot" && msg.model && (
                         <div className="pv-model-badge">{msg.model}</div>
                       )}

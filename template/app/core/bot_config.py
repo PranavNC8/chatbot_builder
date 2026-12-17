@@ -67,6 +67,31 @@ class RoleConfig(BaseModel):
         return normalized
 
 
+class MessageFormattingConfig(BaseModel):
+    preset: Literal["structured_cards", "clean_minimal", "compact"] = "structured_cards"
+    strip_code_fences: bool = True
+    enable_section_headers: bool = True
+    section_icon: Literal["none", "sparkle", "dot", "chevron"] = "none"
+    enable_step_cards: bool = True
+    enable_bullet_cards: bool = True
+    rich_links: bool = True
+    defer_tool_cards: bool = True
+    smooth_reveal: bool = True
+    soft_fade_animation: bool = True
+    dashed_section_dividers: bool = True
+    accent_badge_color: str = ""
+
+    @field_validator("accent_badge_color")
+    @classmethod
+    def validate_optional_hex(cls, value: str) -> str:
+        cleaned = (value or "").strip()
+        if not cleaned:
+            return ""
+        if not HEX_COLOR_RE.match(cleaned):
+            raise ValueError(f"Invalid hex color: {value}")
+        return cleaned
+
+
 class UIConfig(BaseModel):
     primary_color: str = "#1D4ED8"
     accent_color: str = "#10B981"
@@ -85,6 +110,7 @@ class UIConfig(BaseModel):
     window_width_px: int = Field(default=380, ge=320, le=560)
     window_height_px: int = Field(default=580, ge=400, le=780)
     border_radius_px: int = Field(default=16, ge=0, le=32)
+    message_formatting: MessageFormattingConfig = Field(default_factory=MessageFormattingConfig)
 
     @field_validator(
         "primary_color", "accent_color", "bg_color", "surface_color", "text_color"

@@ -1,5 +1,12 @@
 import React, { useState, useRef, useEffect } from "react";
 import { AppDownloadCard, SupportContactCard, SocialMediaCard } from "./ToolCards";
+import {
+  DEFAULT_MESSAGE_FORMATTING,
+  mergeMessageFormatting,
+  nextWordBoundaryIndex,
+  parseFormattedSections,
+  safeHttpUrl,
+} from "../utils/messageFormatting";
 
 const DEFAULT_PUBLIC_CONFIG = {
   bot_name: "Support AI Assistant",
@@ -26,6 +33,7 @@ const DEFAULT_PUBLIC_CONFIG = {
     window_width_px: 380,
     window_height_px: 580,
     border_radius_px: 16,
+    message_formatting: DEFAULT_MESSAGE_FORMATTING,
   },
   roles: [
     {
@@ -101,10 +109,10 @@ const ExternalLinkIcon = ({ size = 11 }) => (
   </svg>
 );
 
-const renderMarkdownInline = (text) => {
+const renderMarkdownInline = (text, richLinks = true) => {
   if (!text) return null;
 
-  const linkRegex = /\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g;
+  const linkRegex = /\[([^\]]+)\]\(([^\s)]+)\)/g;
   const parts = [];
   let lastIndex = 0;
   let match;
@@ -113,7 +121,12 @@ const renderMarkdownInline = (text) => {
     if (match.index > lastIndex) {
       parts.push({ type: "text", content: text.slice(lastIndex, match.index) });
     }
-    parts.push({ type: "link", label: match[1], url: match[2] });
+    const safeUrl = safeHttpUrl(match[2]);
+    if (safeUrl) {
+      parts.push({ type: "link", label: match[1], url: safeUrl });
+    } else {
+      parts.push({ type: "text", content: match[1] });
+    }
     lastIndex = linkRegex.lastIndex;
   }
   if (lastIndex < text.length) {
@@ -129,17 +142,17 @@ const renderMarkdownInline = (text) => {
       const urlTokens = token.split(/(https?:\/\/[^\s<]+)/g);
       if (urlTokens.length > 1) {
         return urlTokens.map((u, uIdx) => {
-          if (/^https?:\/\//.test(u)) {
-            const cleanUrl = u.replace(/[.,;)]+$/, "");
+          const safeU = /^https?:\/\//.test(u) ? safeHttpUrl(u.replace(/[.,;)]+$/, "")) : null;
+          if (safeU) {
             return (
               <a
                 key={`${keyPrefix}-u-${uIdx}`}
-                href={cleanUrl}
+                href={safeU}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="bm-msg-link"
+                className={richLinks ? "bm-msg-link" : "bm-msg-link-plain"}
               >
-                {cleanUrl} <ExternalLinkIcon size={11} />
+                {safeU} {richLinks && <ExternalLinkIcon size={11} />}
               </a>
             );
           }
@@ -158,9 +171,9 @@ const renderMarkdownInline = (text) => {
           href={part.url}
           target="_blank"
           rel="noopener noreferrer"
-          className="bm-msg-link"
+          className={richLinks ? "bm-msg-link" : "bm-msg-link-plain"}
         >
-          {part.label} <ExternalLinkIcon size={11} />
+          {part.label} {richLinks && <ExternalLinkIcon size={11} />}
         </a>
       );
     }
@@ -168,122 +181,143 @@ const renderMarkdownInline = (text) => {
   });
 };
 
-const FormattedBotMessage = ({ text, tools = [], toolsData = null, companyName = "" }) => {
+const SectionBadgeIcon = ({ type }) => {
+  if (type === "sparkle") return <SparkleIcon size={11} color="var(--cb-primary)" />;
+  if (type === "dot") return <span className="bm-sec-dot" aria-hidden="true" />;
+  if (type === "chevron") return <span className="bm-sec-chevron" aria-hidden="true">›</span>;
+  return null;
+};
+
+const FormattedBotMessage = ({
+  text,
+  tools = [],
+  toolsData = null,
+  companyName = "",
+  formatting = null,
+  isStreaming = false,
+}) => {
   if (!text) return null;
 
+  const fmt = mergeMessageFormatting(formatting);
   const toolSet = new Set(Array.isArray(tools) ? tools : []);
+  const shouldHideCards = fmt.defer_tool_cards && isStreaming;
   const showAppCard =
+    !shouldHideCards &&
     Boolean(toolsData?.app_links?.enabled) &&
     (toolSet.has("get_app_links") || /download\s+(?:the\s+)?app|app\s+links?|web\s+portal/i.test(text));
   const showSupportCard =
+    !shouldHideCards &&
     Boolean(toolsData?.contact_support?.enabled) &&
     (toolSet.has("contact_support") || /helpline|contacts?(?:\s+(?:support|us))?|support\s+(?:email|phone|hours)/i.test(text));
   const showSocialCard =
+    !shouldHideCards &&
     Boolean(toolsData?.social_media?.enabled) &&
     (toolSet.has("get_social_media") || /socials?(?:\s*(?:media|channels?|links?))?|facebook|instagram|linkedin|youtube/i.test(text));
 
-  const rawSections = text.split(/(?=###\s+)/);
+  const sections = parseFormattedSections(text, fmt);
+  const badgeStyle = fmt.accent_badge_color ? { background: fmt.accent_badge_color } : undefined;
+  const isCompact = fmt.preset === "compact";
+  const isCleanMinimal = fmt.preset === "clean_minimal";
 
   return (
-    <div className="bm-structured-response">
-      {rawSections.map((sec, secIdx) => {
-        const trimmed = sec.trim();
-        if (!trimmed) return null;
+    <div
+      className={`bm-structured-response ${isCompact ? "is-compact" : ""} ${
+        fmt.soft_fade_animation ? "bm-msg-fade" : ""
+      }`}
+    >
+      {sections.map((sec, secIdx) => (
+        <div
+          key={`sec-${secIdx}`}
+          className={`bm-msg-section-block ${
+            fmt.dashed_section_dividers && secIdx > 0 ? "is-dashed" : ""
+          }`}
+        >
+          {sec.title && (
+            <div className="bm-msg-section-title">
+              <SectionBadgeIcon type={fmt.section_icon} />
+              <span>{sec.title}</span>
+            </div>
+          )}
 
-        let title = "";
-        let body = trimmed;
-
-        if (trimmed.startsWith("###")) {
-          const firstLineEnd = trimmed.indexOf("\n");
-          if (firstLineEnd !== -1) {
-            title = trimmed
-              .slice(0, firstLineEnd)
-              .replace(/^###\s*/, "")
-              .replace(/:\s*$/, "")
-              .trim();
-            body = trimmed.slice(firstLineEnd + 1).trim();
-          } else {
-            title = trimmed
-              .replace(/^###\s*/, "")
-              .replace(/:\s*$/, "")
-              .trim();
-            body = "";
-          }
-        }
-
-        const stepRegex =
-          /(\d+)\.\s*\*\*([^*]+)\*\*:?\s*(?:-\s*)?([\s\S]*?)(?=(?:\n\s*\d+\.\s*\*\*)|(?:\n\n(?!\s*\d+\.\s*\*\*))|(?:###)|$)/g;
-        const steps = [];
-        let match;
-        let lastStepIndex = 0;
-        let preStepText = body;
-        let postStepText = "";
-
-        const firstStepMatch = body.search(/(?:^|\n)\s*\d+\.\s*\*\*/);
-        if (firstStepMatch !== -1) {
-          preStepText = body.slice(0, firstStepMatch).trim();
-          const stepsContent = body.slice(firstStepMatch);
-
-          while ((match = stepRegex.exec(stepsContent)) !== null) {
-            steps.push({
-              number: match[1],
-              title: match[2].trim(),
-              description: match[3].trim(),
-            });
-            lastStepIndex = stepRegex.lastIndex;
-          }
-          postStepText = stepsContent.slice(lastStepIndex).trim();
-        }
-
-        const renderTextLines = (contentStr, keyPfx) => {
-          if (!contentStr) return null;
-          const lines = contentStr.split("\n").map((l) => l.trim()).filter(Boolean);
-          return lines.map((line, lIdx) => {
-            if (line.startsWith("- ") || line.startsWith("* ")) {
-              const cleanBullet = line.replace(/^[-*]\s+/, "");
+          {sec.blocks.map((blk, bIdx) => {
+            if (blk.type === "table") {
               return (
-                <div key={`${keyPfx}-b-${lIdx}`} className="bm-msg-bullet-item">
+                <div key={`tbl-${bIdx}`} className="bm-msg-table-wrap">
+                  <table className="bm-msg-table">
+                    <thead>
+                      <tr>
+                        {blk.headers.map((h, hi) => (
+                          <th key={hi}>{renderMarkdownInline(h, fmt.rich_links)}</th>
+                        ))}
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {blk.rows.map((row, ri) => (
+                        <tr key={ri}>
+                          {row.map((cell, ci) => (
+                            <td key={ci}>{renderMarkdownInline(cell, fmt.rich_links)}</td>
+                          ))}
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              );
+            }
+            if (blk.type === "steps") {
+              return blk.items.map((st, sIdx) => (
+                <div key={`step-${st.number}-${sIdx}`} className="bm-msg-step-card">
+                  <span className="bm-step-num" style={badgeStyle}>
+                    {st.number}
+                  </span>
+                  <div className="bm-step-body">
+                    <strong>{st.title}</strong>
+                    {st.description && <span>{renderMarkdownInline(st.description, fmt.rich_links)}</span>}
+                    {st.subBullets && st.subBullets.length > 0 && (
+                      <div className="bm-step-subbullets">
+                        {st.subBullets.map((sb, sbIdx) => (
+                          <div key={sbIdx} className="bm-msg-bullet-item">
+                            <span className="bm-bullet-dot">•</span>
+                            <span>{renderMarkdownInline(sb, fmt.rich_links)}</span>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                </div>
+              ));
+            }
+            if (blk.type === "bullets") {
+              return blk.items.map((item, lIdx) => (
+                <div
+                  key={`b-${bIdx}-${lIdx}`}
+                  className={
+                    fmt.enable_bullet_cards && !isCleanMinimal
+                      ? "bm-msg-bullet-item"
+                      : "bm-msg-bullet-plain"
+                  }
+                >
                   <span className="bm-bullet-dot">•</span>
-                  <span>{renderMarkdownInline(cleanBullet)}</span>
+                  <span>{renderMarkdownInline(item, fmt.rich_links)}</span>
+                </div>
+              ));
+            }
+            if (blk.type === "heading") {
+              return (
+                <div key={`h-${bIdx}`} className="bm-msg-section-title">
+                  <SectionBadgeIcon type={fmt.section_icon} />
+                  <span>{renderMarkdownInline(blk.text, fmt.rich_links)}</span>
                 </div>
               );
             }
             return (
-              <p key={`${keyPfx}-p-${lIdx}`} className="bm-msg-paragraph">
-                {renderMarkdownInline(line)}
+              <p key={`p-${bIdx}`} className="bm-msg-paragraph">
+                {renderMarkdownInline(blk.text, fmt.rich_links)}
               </p>
             );
-          });
-        };
-
-        return (
-          <div key={`sec-${secIdx}`} className="bm-msg-section-block">
-            {title && (
-              <div className="bm-msg-section-title">
-                <span>{title}</span>
-              </div>
-            )}
-
-            {steps.length > 0 ? (
-              <>
-                {renderTextLines(preStepText, `sec-${secIdx}-pre`)}
-                {steps.map((st) => (
-                  <div key={`step-${st.number}`} className="bm-msg-step-card">
-                    <span className="bm-step-num">{st.number}</span>
-                    <div className="bm-step-body">
-                      <strong>{st.title}</strong>
-                      <span>{renderMarkdownInline(st.description)}</span>
-                    </div>
-                  </div>
-                ))}
-                {renderTextLines(postStepText, `sec-${secIdx}-post`)}
-              </>
-            ) : (
-              renderTextLines(body, `sec-${secIdx}-body`)
-            )}
-          </div>
-        );
-      })}
+          })}
+        </div>
+      ))}
 
       {showAppCard && (
         <AppDownloadCard
@@ -529,7 +563,27 @@ export function ChatbotWidget({
   }, [isOpen, hasInteracted, ui.launcher_style]);
 
   const chatEndRef = useRef(null);
+  const rafRef = useRef(null);
+  const revealGenRef = useRef(0);
   const maxChars = Number(config.max_message_length) || 400;
+
+  useEffect(() => {
+    if (screen !== "chat" && rafRef.current) {
+      cancelAnimationFrame(rafRef.current);
+      rafRef.current = null;
+      revealGenRef.current += 1;
+    }
+  }, [screen]);
+
+  useEffect(() => {
+    return () => {
+      revealGenRef.current += 1;
+      if (rafRef.current) {
+        cancelAnimationFrame(rafRef.current);
+        rafRef.current = null;
+      }
+    };
+  }, []);
 
   useEffect(() => {
     if (screen === "chat" && isOpen) {
@@ -600,9 +654,14 @@ export function ChatbotWidget({
     let detectedModel = "";
     let detectedTools = [];
     let isDone = false;
-    let tickerTimer = null;
+    const fmt = mergeMessageFormatting(ui.message_formatting);
+    const activeRevealGen = ++revealGenRef.current;
+    if (rafRef.current) {
+      cancelAnimationFrame(rafRef.current);
+      rafRef.current = null;
+    }
 
-    const updateBotMessage = (text, model, tools) => {
+    const updateBotMessage = (text, model, tools, streamingFlag) => {
       if (!botMsgCreated) {
         botMsgCreated = true;
         setIsTyping(false);
@@ -622,6 +681,7 @@ export function ChatbotWidget({
                 time: getCurrentTime(),
                 model,
                 tools,
+                isStreaming: streamingFlag,
               },
             ],
           };
@@ -629,46 +689,46 @@ export function ChatbotWidget({
         return {
           ...prev,
           [targetRole]: thread.map((msg) =>
-            msg.id === botMsgId ? { ...msg, text, model, tools } : msg
+            msg.id === botMsgId ? { ...msg, text, model, tools, isStreaming: streamingFlag } : msg
           ),
         };
       });
     };
 
-    const tick = () => {
+    const stepReveal = () => {
+      if (revealGenRef.current !== activeRevealGen) {
+        rafRef.current = null;
+        return;
+      }
       if (displayedText.length < targetText.length) {
-        const remaining = targetText.length - displayedText.length;
-        let step = 1;
-        if (remaining > 120) step = 7;
-        else if (remaining > 60) step = 4;
-        else if (remaining > 25) step = 2;
-
-        displayedText = targetText.slice(0, displayedText.length + step);
-        updateBotMessage(displayedText, detectedModel, detectedTools);
-      } else if (isDone) {
-        if (tickerTimer) {
-          clearInterval(tickerTimer);
-          tickerTimer = null;
-        }
+        const nextIdx = nextWordBoundaryIndex(targetText, displayedText.length);
+        displayedText = targetText.slice(0, nextIdx);
+        updateBotMessage(displayedText, detectedModel, detectedTools, true);
+        rafRef.current = requestAnimationFrame(stepReveal);
+      } else if (!isDone) {
+        rafRef.current = requestAnimationFrame(stepReveal);
+      } else {
+        rafRef.current = null;
+        updateBotMessage(targetText, detectedModel, detectedTools, false);
         setIsTyping(false);
       }
     };
 
     const handleChunk = (token, chunkModel, chunkTools) => {
-      if (!token) return;
+      if (!token || revealGenRef.current !== activeRevealGen) return;
       setIsTyping(false);
       targetText += token;
       if (chunkModel) detectedModel = chunkModel;
       if (Array.isArray(chunkTools) && chunkTools.length > 0) {
         detectedTools = Array.from(new Set([...detectedTools, ...chunkTools]));
       }
-      if (!tickerTimer) {
-        if (displayedText.length === 0 && targetText.length > 0) {
-          const initStep = Math.min(2, targetText.length);
-          displayedText = targetText.slice(0, initStep);
-          updateBotMessage(displayedText, detectedModel, detectedTools);
-        }
-        tickerTimer = setInterval(tick, 16);
+      if (!fmt.smooth_reveal) {
+        displayedText = targetText;
+        updateBotMessage(displayedText, detectedModel, detectedTools, true);
+        return;
+      }
+      if (!rafRef.current) {
+        rafRef.current = requestAnimationFrame(stepReveal);
       }
     };
 
@@ -705,14 +765,12 @@ export function ChatbotWidget({
       if (replyModel) detectedModel = replyModel;
       if (replyTools.length > 0) detectedTools = replyTools;
 
-      while (displayedText.length < targetText.length) {
-        await new Promise((res) => setTimeout(res, 12));
-        const rem = targetText.length - displayedText.length;
-        const s = Math.min(rem, Math.max(4, Math.ceil(rem / 4)));
-        displayedText = targetText.slice(0, displayedText.length + s);
-        updateBotMessage(displayedText, detectedModel, detectedTools);
+      if (!fmt.smooth_reveal) {
+        displayedText = targetText;
+        updateBotMessage(targetText, detectedModel, detectedTools, false);
+      } else if (!rafRef.current && displayedText.length < targetText.length) {
+        rafRef.current = requestAnimationFrame(stepReveal);
       }
-      updateBotMessage(targetText, detectedModel, detectedTools);
     } catch (_err) {
       if (!botMsgCreated) {
         setChats((prev) => {
@@ -733,10 +791,6 @@ export function ChatbotWidget({
       }
     } finally {
       isDone = true;
-      if (tickerTimer) {
-        clearInterval(tickerTimer);
-        tickerTimer = null;
-      }
       setIsTyping(false);
     }
   };
@@ -995,6 +1049,8 @@ export function ChatbotWidget({
                         tools={msg.tools}
                         toolsData={toolsData}
                         companyName={config.company_name}
+                        formatting={ui.message_formatting}
+                        isStreaming={Boolean(msg.isStreaming)}
                       />
                       <div className="bm-msg-meta-row">
                         <span className="bm-msg-time">{msg.time}</span>

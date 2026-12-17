@@ -43,6 +43,7 @@ import {
 import LivePreviewWidget from "../components/LivePreviewWidget";
 import EmbedCodeModal from "../components/EmbedCodeModal";
 import AnalyticsTab from "../components/AnalyticsTab";
+import { DEFAULT_MESSAGE_FORMATTING } from "../utils/messageFormatting";
 
 const TABS = [
   { id: "ui", label: "UI, Branding & Size", icon: Palette },
@@ -905,6 +906,139 @@ export default function BuilderStudioPage({ projectId, onBack, theme = "light", 
                     )}
                   </div>
                 </div>
+
+                {(() => {
+                  const msgFmt = {
+                    ...DEFAULT_MESSAGE_FORMATTING,
+                    ...(ui.message_formatting || {}),
+                  };
+                  const updateMsgFmt = (patch) =>
+                    updateConfigSection("ui", {
+                      message_formatting: {
+                        ...msgFmt,
+                        ...patch,
+                      },
+                    });
+                  const applyPreset = (preset) => {
+                    if (preset === "plain_text") {
+                      updateMsgFmt({
+                        preset: "plain_text",
+                        strip_code_fences: true,
+                        enable_section_headers: false,
+                        enable_step_cards: false,
+                        enable_bullet_cards: false,
+                        dashed_section_dividers: false,
+                        rich_links: false,
+                      });
+                    } else if (preset === "clean_markdown") {
+                      updateMsgFmt({
+                        preset: "clean_markdown",
+                        strip_code_fences: true,
+                        enable_section_headers: true,
+                        enable_step_cards: false,
+                        enable_bullet_cards: false,
+                        dashed_section_dividers: false,
+                        rich_links: true,
+                      });
+                    } else {
+                      updateMsgFmt({
+                        preset: "structured_cards",
+                        strip_code_fences: true,
+                        enable_section_headers: true,
+                        enable_step_cards: true,
+                        enable_bullet_cards: true,
+                        dashed_section_dividers: true,
+                        rich_links: true,
+                      });
+                    }
+                  };
+                  return (
+                    <div className="section-card">
+                      <h3>Chat Message Formatting</h3>
+                      <p className="field-help">
+                        Control how AI responses are structured, styled, and revealed in both Studio Preview and the deployed widget.
+                      </p>
+                      <div className="form-grid-2">
+                        <label className="field-group">
+                          <span>Formatting Preset</span>
+                          <select
+                            value={msgFmt.preset || "structured_cards"}
+                            onChange={(e) => applyPreset(e.target.value)}
+                          >
+                            <option value="structured_cards">Structured Cards (Recommended)</option>
+                            <option value="clean_markdown">Clean Markdown</option>
+                            <option value="plain_text">Plain Text</option>
+                          </select>
+                        </label>
+                        <label className="field-group">
+                          <span>Section Header Icon</span>
+                          <select
+                            value={msgFmt.section_icon || "none"}
+                            onChange={(e) => updateMsgFmt({ section_icon: e.target.value })}
+                          >
+                            <option value="none">None</option>
+                            <option value="dot">Accent Dot</option>
+                            <option value="sparkle">Sparkle</option>
+                            <option value="chevron">Chevron</option>
+                            <option value="bar">Accent Bar</option>
+                          </select>
+                        </label>
+                        <label className="color-field">
+                          <span>Accent Badge Color (Optional)</span>
+                          <div className="color-input-row">
+                            <input
+                              type="color"
+                              aria-label="Accent badge color picker"
+                              value={msgFmt.accent_badge_color || ui.primary_color || "#1D4ED8"}
+                              onChange={(e) => updateMsgFmt({ accent_badge_color: e.target.value })}
+                            />
+                            <input
+                              type="text"
+                              aria-label="Accent badge hex value"
+                              autoComplete="off"
+                              spellCheck={false}
+                              placeholder="Inherit primary color…"
+                              value={msgFmt.accent_badge_color || ""}
+                              onChange={(e) => updateMsgFmt({ accent_badge_color: e.target.value })}
+                            />
+                            {msgFmt.accent_badge_color && (
+                              <button
+                                type="button"
+                                className="btn btn-ghost btn-sm"
+                                onClick={() => updateMsgFmt({ accent_badge_color: "" })}
+                              >
+                                Reset
+                              </button>
+                            )}
+                          </div>
+                        </label>
+                      </div>
+
+                      <div className="form-grid-2" style={{ marginTop: "14px" }}>
+                        {[
+                          ["strip_code_fences", "Strip outer markdown code fences"],
+                          ["enable_section_headers", "Render bold section headers"],
+                          ["dashed_section_dividers", "Dashed dividers between sections"],
+                          ["enable_step_cards", "Render numbered steps as cards"],
+                          ["enable_bullet_cards", "Render bullet lists as cards"],
+                          ["rich_links", "Clickable styled HTTP/HTTPS links"],
+                          ["defer_tool_cards", "Show tool cards after text finishes"],
+                          ["smooth_reveal", "60fps word-boundary smooth reveal"],
+                          ["soft_fade_animation", "Soft fade-in on new messages"],
+                        ].map(([fieldKey, label]) => (
+                          <label key={fieldKey} className="toggle-field">
+                            <input
+                              type="checkbox"
+                              checked={Boolean(msgFmt[fieldKey])}
+                              onChange={(e) => updateMsgFmt({ [fieldKey]: e.target.checked })}
+                            />
+                            <span>{label}</span>
+                          </label>
+                        ))}
+                      </div>
+                    </div>
+                  );
+                })()}
 
                 <div className="test-preview-bar">
                   <span>Verify theme colors, logo, and live dimensions</span>
