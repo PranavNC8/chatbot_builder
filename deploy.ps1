@@ -23,11 +23,13 @@ if (-not (Test-Path ".env")) {
     $pgPass = New-HexSecret 16
     $jwtKey = New-HexSecret 32
     $fernetKey = New-FernetKey
+    $ipSalt = New-HexSecret 16
 
     $content = Get-Content ".env" -Raw
     $content = $content -replace "(?m)^(POSTGRES_PASSWORD=)\r?$", "`${1}$pgPass"
     $content = $content -replace "(?m)^(JWT_SECRET_KEY=)\r?$", "`${1}$jwtKey"
     $content = $content -replace "(?m)^(FERNET_ENCRYPTION_KEY=)\r?$", "`${1}$fernetKey"
+    $content = $content -replace "(?m)^(LOG_IP_SALT=)\r?$", "`${1}$ipSalt"
     Set-Content ".env" $content -NoNewline
 }
 

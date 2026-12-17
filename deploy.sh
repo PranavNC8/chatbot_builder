@@ -28,18 +28,20 @@ if [ ! -f ".env" ]; then
   PG_PASS="$(generate_hex 16)"
   JWT_KEY="$(generate_hex 32)"
   FERNET_KEY="$(generate_fernet_key)"
+  IP_SALT="$(generate_hex 16)"
 
   if command -v python3 >/dev/null 2>&1; then
-    python3 - "$PG_PASS" "$JWT_KEY" "$FERNET_KEY" <<'PY'
+    python3 - "$PG_PASS" "$JWT_KEY" "$FERNET_KEY" "$IP_SALT" <<'PY'
 import sys
 from pathlib import Path
 
-pg_pass, jwt_key, fernet_key = sys.argv[1:4]
+pg_pass, jwt_key, fernet_key, ip_salt = sys.argv[1:5]
 env_path = Path(".env")
 text = env_path.read_text(encoding="utf-8")
 text = text.replace("POSTGRES_PASSWORD=", f"POSTGRES_PASSWORD={pg_pass}", 1)
 text = text.replace("JWT_SECRET_KEY=", f"JWT_SECRET_KEY={jwt_key}", 1)
 text = text.replace("FERNET_ENCRYPTION_KEY=", f"FERNET_ENCRYPTION_KEY={fernet_key}", 1)
+text = text.replace("LOG_IP_SALT=", f"LOG_IP_SALT={ip_salt}", 1)
 env_path.write_text(text, encoding="utf-8")
 PY
   else
@@ -47,9 +49,14 @@ PY
       -e "s|^POSTGRES_PASSWORD=$|POSTGRES_PASSWORD=${PG_PASS}|" \
       -e "s|^JWT_SECRET_KEY=$|JWT_SECRET_KEY=${JWT_KEY}|" \
       -e "s|^FERNET_ENCRYPTION_KEY=$|FERNET_ENCRYPTION_KEY=${FERNET_KEY}|" \
+      -e "s|^LOG_IP_SALT=$|LOG_IP_SALT=${IP_SALT}|" \
       .env
     rm -f .env.bak
   fi
+fi
+
+if ! grep -q '^LOG_IP_SALT=' .env; then
+  echo "LOG_IP_SALT=$(generate_hex 16)" >> .env
 fi
 
 # Read APP_PORT from .env (default 80)

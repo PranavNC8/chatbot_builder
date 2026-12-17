@@ -1,14 +1,18 @@
 from datetime import datetime, timedelta, timezone
+import hashlib
+import ipaddress
 import json
 import logging
 import os
 from pathlib import Path
 import re
 import tempfile
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Tuple
+import uuid
 
 from fastapi import Request
 
+from app.core.config import studio_settings
 from app.services.kb_service import workspace_lock
 from app.services.workspace_manager import get_workspace_dir
 
@@ -46,11 +50,27 @@ def extract_client_ip(request: Optional[Request]) -> str:
     return "127.0.0.1"
 
 
-def sanitize_ip_for_filename(ip: str) -> str:
-    cleaned = (ip or "127.0.0.1").strip()
-    cleaned = cleaned.replace(".", "_").replace(":", "_")
-    cleaned = re.sub(r"[^a-zA-Z0-9_-]", "_", cleaned)
-    return cleaned or "127_0_0_1"
+def sanitize_session_id_for_filename(session_id: str) -> str:
+    cleaned = re.sub(r"[^a-zA-Z0-9_-]", "_", (session_id or "").strip())
+    cleaned = cleaned.strip("_-")[:96]
+    return cleaned or f"sess_{uuid.uuid4().hex}"
+
+
+def hash_and_truncate_ip(raw_ip: str) -> Tuple[str, str]:
+    clean_ip = (raw_ip or "").strip() or "127.0.0.1"
+    ip_hash = hashlib.sha256(f"{studio_settings.log_ip_salt}:{clean_ip}".encode("utf-8")).hexdigest()[:16]
+    ip_prefix = "0.0.0.0/0"
+    try:
+        ip_obj = ipaddress.ip_address(clean_ip)
+        if isinstance(ip_obj, ipaddress.IPv4Address):
+            net = ipaddress.ip_network(f"{clean_ip}/24", strict=False)
+            ip_prefix = str(net)
+        else:
+            net = ipaddress.ip_network(f"{clean_ip}/48", strict=False)
+            ip_prefix = str(net)
+    except ValueError:
+        pass
+    return ip_hash, ip_prefix
 
 
 def get_chat_logs_dir(project_id: str) -> Path:
@@ -75,43 +95,6 @@ def _atomic_write_json(path: Path, data: Any) -> None:
         raise
 
 
-def _resolve_session_file(chat_logs_dir: Path, sanitized_ip: str, session_id: str) -> Path:
-    base_file = chat_logs_dir / f"{sanitized_ip}.json"
-    numbered_pattern = re.compile(rf"^{re.escape(sanitized_ip)} \((\d+)\)\.json$")
-
-    candidates: List[tuple[int, Path]] = []
-    if base_file.is_file():
-        candidates.append((0, base_file))
-
-    for p in chat_logs_dir.iterdir():
-        if not p.is_file():
-            continue
-        m = numbered_pattern.match(p.name)
-        if m:
-            candidates.append((int(m.group(1)), p))
-
-    now = datetime.now(timezone.utc)
-    if session_id:
-        for _idx, path in sorted(candidates, key=lambda x: x[0], reverse=True):
-            try:
-                data = json.loads(path.read_text(encoding="utf-8"))
-                if data.get("session_id") == session_id:
-                    updated_dt = _parse_iso(data.get("updated_at", ""))
-                    if updated_dt is None or (now - updated_dt) < SESSION_MAX_AGE:
-                        return path
-            except Exception:
-                continue
-
-    if not base_file.exists():
-        return base_file
-
-    max_n = 0
-    for idx, _path in candidates:
-        if idx > max_n:
-            max_n = idx
-    return chat_logs_dir / f"{sanitized_ip} ({max_n + 1}).json"
-
-
 def log_chat_turn(
     project_id: str,
     client_ip: str,
@@ -131,13 +114,15 @@ def log_chat_turn(
     status: str = "success",
     error_detail: str = "",
 ) -> str:
-    sanitized_ip = sanitize_ip_for_filename(client_ip)
+    raw_sid = (session_id or "").strip()
+    effective_session_id = raw_sid if raw_sid else f"sess_{uuid.uuid4().hex}"
+    safe_sid = sanitize_session_id_for_filename(effective_session_id)
+    ip_hash, ip_prefix = hash_and_truncate_ip(client_ip)
     now_iso = _utc_now_iso()
-    effective_session_id = (session_id or "").strip() or f"sess_{sanitized_ip}_{int(datetime.now(timezone.utc).timestamp())}"
 
     with workspace_lock(project_id):
         logs_dir = get_chat_logs_dir(project_id)
-        target_path = _resolve_session_file(logs_dir, sanitized_ip, effective_session_id)
+        target_path = logs_dir / f"{safe_sid}.json"
 
         if target_path.is_file():
             try:
@@ -179,7 +164,8 @@ def log_chat_turn(
 
         updated_doc = {
             "session_id": doc.get("session_id") or effective_session_id,
-            "client_ip": doc.get("client_ip") or client_ip,
+            "ip_hash": doc.get("ip_hash") or ip_hash,
+            "ip_prefix": doc.get("ip_prefix") or ip_prefix,
             "file_name": target_path.name,
             "source": doc.get("source") or source,
             "origin": doc.get("origin") or origin,
@@ -214,7 +200,8 @@ def list_chat_sessions(project_id: str) -> List[Dict[str, Any]]:
             sessions.append({
                 "file_name": p.name,
                 "session_id": data.get("session_id", ""),
-                "client_ip": data.get("client_ip", ""),
+                "ip_hash": data.get("ip_hash", ""),
+                "ip_prefix": data.get("ip_prefix") or data.get("client_ip", ""),
                 "source": data.get("source", ""),
                 "origin": data.get("origin", ""),
                 "started_at": data.get("started_at", ""),
@@ -285,8 +272,9 @@ def aggregate_analytics(project_id: str, days: str = "30") -> Dict[str, Any]:
             continue
 
         session_count += 1
-        if data.get("client_ip"):
-            unique_ips.add(data["client_ip"])
+        visitor_key = data.get("ip_hash") or data.get("client_ip") or data.get("session_id")
+        if visitor_key:
+            unique_ips.add(visitor_key)
 
         for m in filtered_msgs:
             total_turns += 1
@@ -335,6 +323,7 @@ def aggregate_analytics(project_id: str, days: str = "30") -> Dict[str, Any]:
     return {
         "days": str(days),
         "total_sessions": session_count,
+        "unique_visitors": len(unique_ips),
         "unique_ips": len(unique_ips),
         "total_turns": total_turns,
         "llm_turns": llm_turns,

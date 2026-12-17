@@ -32,6 +32,10 @@ class StudioSettings(BaseSettings):
     jwt_access_token_expire_minutes: int = 60
 
     fernet_encryption_key: str = ""
+    log_ip_salt: str = Field(
+        default="dev-ip-salt-change-in-prod",
+        validation_alias=AliasChoices("LOG_IP_SALT", "log_ip_salt"),
+    )
     max_upload_mb: int = 10
     allow_local_providers: bool = Field(
         default=False,

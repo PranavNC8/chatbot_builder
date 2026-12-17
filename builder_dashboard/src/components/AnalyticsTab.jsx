@@ -113,6 +113,8 @@ export default function AnalyticsTab({ projectId }) {
     if (!q) return sessions;
     return sessions.filter((s) => {
       return (
+        (s.session_id || "").toLowerCase().includes(q) ||
+        (s.ip_prefix || "").toLowerCase().includes(q) ||
         (s.file_name || "").toLowerCase().includes(q) ||
         (s.client_ip || "").toLowerCase().includes(q) ||
         (s.first_question || "").toLowerCase().includes(q)
@@ -186,7 +188,7 @@ export default function AnalyticsTab({ projectId }) {
           </div>
           <div className="analytics-controls">
             <span className="preview-dim-pill tabular-nums">
-              {analytics?.unique_ips ?? 0} Unique IPs · {analytics?.total_sessions ?? 0} Sessions
+              {analytics?.unique_visitors ?? analytics?.unique_ips ?? 0} Unique Visitors · {analytics?.total_sessions ?? 0} Sessions
             </span>
             <div className="analytics-range-group" role="group" aria-label="Time range">
               {TIME_RANGES.map((r) => (
@@ -221,7 +223,7 @@ export default function AnalyticsTab({ projectId }) {
             <MessageSquare size={14} aria-hidden="true" />
           </div>
           <div className="kpi-value tabular-nums">{totalTurns}</div>
-          <div className="kpi-sub tabular-nums">{analytics?.unique_ips ?? 0} unique visitor IPs</div>
+          <div className="kpi-sub tabular-nums">{analytics?.unique_visitors ?? analytics?.unique_ips ?? 0} unique visitors</div>
         </div>
 
         <div className="section-card analytics-kpi-card">
@@ -387,7 +389,7 @@ export default function AnalyticsTab({ projectId }) {
         <table className="data-table">
           <thead>
             <tr>
-              <th>Log File / Visitor IP</th>
+              <th>Session / Masked IP</th>
               <th>First Question</th>
               <th>Turns &amp; Provider</th>
               <th>Last Active</th>
@@ -409,8 +411,13 @@ export default function AnalyticsTab({ projectId }) {
                   <tr key={s.file_name}>
                     <td>
                       <code className="project-key-pill" translate="no">
-                        {s.file_name}
+                        {s.session_id || s.file_name}
                       </code>
+                      {(s.ip_prefix || s.client_ip) && (
+                        <div style={{ fontSize: 11, color: "var(--text-muted)", marginTop: 2 }}>
+                          {s.ip_prefix || s.client_ip}
+                        </div>
+                      )}
                     </td>
                     <td className="analytics-question-cell">{s.first_question || "—"}</td>
                     <td className="tabular-nums">
@@ -464,9 +471,9 @@ export default function AnalyticsTab({ projectId }) {
               <div className="embed-modal-title-wrap">
                 <Cpu size={18} aria-hidden="true" />
                 <div>
-                  <h2>{inspectedSession?.file_name || inspectingFile}</h2>
+                  <h2>{inspectedSession?.session_id || inspectedSession?.file_name || inspectingFile}</h2>
                   <p>
-                    IP: {inspectedSession?.client_ip || "—"} · Source:{" "}
+                    IP Prefix: {inspectedSession?.ip_prefix || inspectedSession?.client_ip || "—"} · Source:{" "}
                     {inspectedSession?.source || "—"}
                   </p>
                 </div>

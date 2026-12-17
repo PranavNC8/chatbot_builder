@@ -35,7 +35,7 @@ def _build_transcript_pdf(project_name: str, session_doc: dict) -> bytes:
     lines: List[str] = [
         f"Chat Transcript - {project_name}",
         f"Session ID: {session_doc.get('session_id', '')}",
-        f"Client IP: {session_doc.get('client_ip', '')} | Source: {session_doc.get('source', '')}",
+        f"Visitor IP Prefix: {session_doc.get('ip_prefix') or session_doc.get('client_ip', '')} | Source: {session_doc.get('source', '')}",
         f"Started: {session_doc.get('started_at', '')} | Updated: {session_doc.get('updated_at', '')}",
         "-" * 78,
     ]
