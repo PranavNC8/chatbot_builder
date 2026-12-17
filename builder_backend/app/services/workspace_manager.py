@@ -16,6 +16,21 @@ from app.core.config import studio_settings
 from app.models.db_models import Project
 
 _BOT_CONFIG_CLS = None
+_CORE_ENGINE_MOD = None
+
+
+def _get_core_engine():
+    global _CORE_ENGINE_MOD
+    if _CORE_ENGINE_MOD is None:
+        engine_path = studio_settings.template_dir / "app" / "core_engine.py"
+        spec = importlib.util.spec_from_file_location("template_core_engine", str(engine_path))
+        if spec is None or spec.loader is None:
+            raise RuntimeError(f"Unable to load core_engine from {engine_path}")
+        module = importlib.util.module_from_spec(spec)
+        sys.modules["template_core_engine"] = module
+        spec.loader.exec_module(module)
+        _CORE_ENGINE_MOD = module
+    return _CORE_ENGINE_MOD
 
 
 def _get_bot_config_class():

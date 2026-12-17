@@ -10,6 +10,7 @@ Provides the primary SSE streaming endpoint for real-time AI assistance:
 import asyncio
 import json
 import logging
+import os
 import re
 import time
 import uuid
@@ -19,12 +20,13 @@ from pydantic import BaseModel
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import StreamingResponse
 
+from app.core.bot_config import get_bot_config
+from app.core.config import settings
 from app.core.security import (
     ChatRequest,
     check_domain_and_safety_guard,
-    check_greeting,
-    check_contact_and_social_inquiry,
 )
+from app.core_engine import run_chat_pipeline
 from app.services.analytics_logger import get_analytics_logger
 from app.services.faq_cache import FAQSemanticCache, get_faq_cache
 from app.services.llm_router import LLMRouter, get_llm_router
@@ -145,89 +147,31 @@ async def chat_stream_endpoint(request: Request, payload: ChatRequest):
             },
         )
 
-    # Step 0.5: Instant Greeting Guard (Zero LLM / Zero Token Consumption)
-    greeting_reply = check_greeting(
-        text=payload.user_message,
-        role=payload.role,
-        language=payload.language,
-    )
-    if greeting_reply:
-        logger.info("Instant greeting detected: '%s'. Returning tier-0 greeting response.", payload.user_message[:50])
-
-        return StreamingResponse(
-            stream_words_sse(
-                greeting_reply,
-                {"source": "greeting", "model": "tier0:greeting", "role": payload.role},
-                resolution_source="tier0_faq",
-                model_tag="tier0:greeting",
-            ),
-            media_type="text/event-stream",
-            headers={
-                "Cache-Control": "no-cache",
-                "Connection": "keep-alive",
-                "X-Accel-Buffering": "no",
-            },
+    # Step 1-5: Unified Shared Chat Engine (Greeting -> Blocked Topics -> FAQ -> Tools -> RAG -> LLM)
+    bot_cfg_dict = get_bot_config().model_dump()
+    workspace_paths = {
+        "faq_path": settings.faq_data_path,
+        "chroma_dir": settings.chroma_db_dir,
+    }
+    llm_credentials = {
+        k: v
+        for k, v in os.environ.items()
+        if k in (
+            "PRIMARY_API_KEY",
+            "FALLBACK_1_API_KEY",
+            "FALLBACK_2_API_KEY",
+            "GEMINI_API_KEY",
+            "OPENAI_API_KEY",
+            "ANTHROPIC_API_KEY",
+            "GROQ_API_KEY",
+            "OPENROUTER_API_KEY",
+            "LOCAL_QWEN_API_KEY",
+            "LOCAL_QWEN_BASE_URL",
         )
+        and v
+    }
 
-    # Step 0.6: Instant Grounded Contact & Social Media Guard
-    contact_social_reply = check_contact_and_social_inquiry(payload.user_message)
-    if contact_social_reply:
-        logger.info("Deterministic contact & social media inquiry detected: '%s'", payload.user_message[:50])
-        return StreamingResponse(
-            stream_words_sse(
-                contact_social_reply["reply"],
-                {"source": "verified_contact", "model": "tier0:verified_contact", "role": payload.role},
-                tools=contact_social_reply["tools"],
-                resolution_source="tier0_faq",
-                model_tag="tier0:verified_contact",
-            ),
-            media_type="text/event-stream",
-            headers={
-                "Cache-Control": "no-cache",
-                "Connection": "keep-alive",
-                "X-Accel-Buffering": "no",
-            },
-        )
-
-    # Step 1: Check Tier-0 Semantic FAQ Cache (supports multilingual queries)
-    cache_result = faq_cache.check_cache(
-        user_query=payload.user_message,
-        user_role=payload.role,
-    )
-
-    if cache_result and cache_result.get("hit"):
-        cached_answer = cache_result.get("answer", "")
-        similarity = cache_result.get("similarity", 1.0)
-        logger.info(
-            "FAQ Cache HIT (similarity=%.4f). Streaming cached answer immediately.",
-            similarity,
-        )
-
-        return StreamingResponse(
-            stream_words_sse(
-                cached_answer,
-                {"source": "faq_cache", "role": payload.role, "score": similarity},
-                resolution_source="tier0_faq",
-                model_tag="tier0_faq",
-            ),
-            media_type="text/event-stream",
-            headers={
-                "Cache-Control": "no-cache",
-                "Connection": "keep-alive",
-                "X-Accel-Buffering": "no",
-            },
-        )
-
-    # Step 2: Cache MISS -> Retrieve top-K relevant chunks via RAG Engine
-    logger.info("FAQ Cache MISS or non-English lang. Retrieving relevant context from RAG vector store...")
-    context_chunks = rag_engine.retrieve_context(
-        query=payload.user_message,
-        user_role=payload.role,
-    )
-
-    # Step 3: Stream from Multi-Tier LLM Router with Tool Calling & Language Enforcement
-    # Wrap the generator to capture the full answer text and metadata for analytics
-    async def streaming_with_analytics() -> AsyncGenerator[str, None]:
+    async def unified_stream() -> AsyncGenerator[str, None]:
         full_answer_parts = []
         active_provider = None
         active_model = None
@@ -235,53 +179,47 @@ async def chat_stream_endpoint(request: Request, payload: ChatRequest):
         tool_cards_seen = []
         captured_tokens = {"prompt_tokens": 0, "completion_tokens": 0, "total_tokens": 0}
         stream_error = None
-        endpoint_count = 0
+        resolution = "llm_rag"
 
         try:
-            async for sse_line in llm_router.stream_chat(
+            async for evt in run_chat_pipeline(
                 user_message=payload.user_message,
-                history=payload.history,
-                context_chunks=context_chunks,
+                history=[h.model_dump() if hasattr(h, "model_dump") else h for h in (payload.history or [])],
                 role=payload.role,
+                bot_config=bot_cfg_dict,
+                workspace_paths=workspace_paths,
+                llm_credentials=llm_credentials,
+                mode="public",
                 language=payload.language,
             ):
-                yield sse_line
-
-                # Parse SSE lines to extract metadata for analytics
-                for raw_line in sse_line.split("\n"):
-                    line = raw_line.strip()
-                    if line.startswith("data:"):
-                        data_str = line[5:].strip()
-                        if not data_str:
-                            continue
-                        try:
-                            parsed = json.loads(data_str)
-                        except json.JSONDecodeError:
-                            continue
-
-                        if "text" in parsed:
-                            full_answer_parts.append(parsed["text"])
-                        if "model" in parsed:
-                            model_str = str(parsed["model"])
-                            active_model = model_str
-                            if ":" in model_str:
-                                active_provider = model_str.split(":")[0]
-                            if model_str == "fallback":
-                                fallback_hit = True
-                        if "tools" in parsed and isinstance(parsed["tools"], list):
-                            tool_cards_seen.extend(parsed["tools"])
-                        if "prompt_tokens" in parsed:
-                            captured_tokens["prompt_tokens"] = int(parsed.get("prompt_tokens", 0))
-                            captured_tokens["completion_tokens"] = int(parsed.get("completion_tokens", 0))
-                            captured_tokens["total_tokens"] = captured_tokens["prompt_tokens"] + captured_tokens["completion_tokens"]
-                        if "error" in parsed:
-                            stream_error = parsed.get("message", str(parsed["error"]))
+                etype = evt.get("type")
+                if etype == "token":
+                    full_answer_parts.append(evt["text"])
+                    yield f"event: token\ndata: {json.dumps({'text': evt['text']})}\n\n"
+                elif etype == "tool_card":
+                    tool_cards_seen.extend(evt.get("tools", []))
+                    yield f"event: tool_call\ndata: {json.dumps({'tools': evt['tools']})}\n\n"
+                    yield f"event: tool_card\ndata: {json.dumps({'tools': evt['tools']})}\n\n"
+                elif etype == "error":
+                    stream_error = evt.get("message", evt.get("error", "error"))
+                    yield f"event: error\ndata: {json.dumps({'error': evt['error'], 'message': evt['message']})}\n\n"
+                elif etype == "done":
+                    yield f"event: done\ndata: {json.dumps({'model': evt['model'], 'role': evt['role']})}\n\n"
+                elif etype == "meta":
+                    active_provider = evt.get("provider")
+                    active_model = evt.get("model")
+                    fallback_hit = bool(evt.get("fallback_triggered", False))
+                    res_src = evt.get("resolution_source", "")
+                    resolution = "tier0_faq" if res_src in ("greeting", "faq_cache", "tool") else ("security_guard" if res_src == "guardrail" else "llm_rag")
+                    if evt.get("est_tokens"):
+                        captured_tokens["total_tokens"] = int(evt["est_tokens"])
         except Exception as exc:
             stream_error = str(exc)
             yield f"event: error\ndata: {json.dumps({'error': 'stream_exception', 'message': str(exc)})}\n\n"
         finally:
             status = "error" if stream_error else "success"
-            resolution = "error" if stream_error else "llm_rag"
+            if stream_error:
+                resolution = "error"
             await _log_analytics(
                 answer="".join(full_answer_parts),
                 resolution_source=resolution,
@@ -295,7 +233,7 @@ async def chat_stream_endpoint(request: Request, payload: ChatRequest):
             )
 
     return StreamingResponse(
-        streaming_with_analytics(),
+        unified_stream(),
         media_type="text/event-stream",
         headers={
             "Cache-Control": "no-cache",
