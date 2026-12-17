@@ -440,7 +440,37 @@ async def run_chat_pipeline(
     messages.append({"role": "user", "content": clean_query})
 
     # 6. LLM Streaming Cascade
-    endpoints = _resolve_endpoints(cfg, llm_credentials, url_validator=url_validator)
+    try:
+        endpoints = _resolve_endpoints(cfg, llm_credentials, url_validator=url_validator)
+    except Exception as url_exc:
+        primary = cfg.llm_routing.primary
+        reason = str(getattr(url_exc, "detail", None) or url_exc)
+        if mode == "preview":
+            diag_msg = (
+                f"LLM Error ({primary.provider} / {primary.model}): {reason}. "
+                "Check Tab 5 → LLM Providers & Routing (set ALLOW_LOCAL_PROVIDERS=true in builder_backend/.env for local models)."
+            )
+            yield {"type": "error", "error": "blocked_url", "message": diag_msg}
+            yield {"type": "token", "text": diag_msg}
+            yield {"type": "done", "model": "error", "role": active_role}
+        else:
+            friendly_msg = cfg.identity.fallback_error_message or "I'm having trouble connecting right now. Please try again in a moment."
+            yield {
+                "type": "meta",
+                "resolution_source": "llm",
+                "provider": primary.provider,
+                "model": primary.model,
+                "rag_chunks_used": rag_chunks_used,
+                "fallback_triggered": False,
+                "status": "error",
+                "error_detail": reason,
+                "assistant_response": friendly_msg,
+            }
+            yield {"type": "error", "error": "blocked_url", "message": friendly_msg}
+            yield {"type": "token", "text": friendly_msg}
+            yield {"type": "done", "model": "fallback", "role": active_role}
+        return
+
     if not endpoints:
         primary = cfg.llm_routing.primary
         if mode == "preview":
