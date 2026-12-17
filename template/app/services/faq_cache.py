@@ -132,15 +132,16 @@ class FAQSemanticCache:
         default_role_id = cfg.get_default_role().id
 
         clean_query = user_query.strip()
-        target_role = (user_role or "all").strip().lower()
+        target_role = (user_role or "").strip().lower()
+        if target_role in ("all", "default", ""):
+            target_role = (default_role_id or "general").strip().lower()
+        allowed_roles = {target_role, "general", "all"}
 
         # Step 1: Pre-filter eligible FAQ indices BEFORE semantic matching
         eligible_indices = []
         for idx, item in enumerate(self.faq_items):
-            item_role = item.get("role", "all").strip().lower()
-            if target_role in ("general", "all", "default", "", default_role_id):
-                eligible_indices.append(idx)
-            elif item_role == target_role or item_role == "all":
+            item_role = str(item.get("role", "all") or "all").strip().lower()
+            if item_role in allowed_roles:
                 eligible_indices.append(idx)
 
         if not eligible_indices:

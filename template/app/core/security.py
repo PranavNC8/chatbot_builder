@@ -5,11 +5,24 @@ strict character limits, regex-based prompt injection detection, and history tri
 """
 
 import html
+import importlib.util
+from pathlib import Path
 import re
+import sys
 from typing import Any, List, Literal, Optional
 from pydantic import BaseModel, Field, field_validator, model_validator
-from app.core.config import settings
-from app.core.bot_config import get_bot_config
+
+try:
+    from app.core.bot_config import get_bot_config
+except ModuleNotFoundError:
+    _bc_mod = sys.modules.get("template_bot_config")
+    if _bc_mod is None:
+        _bc_path = Path(__file__).resolve().parent / "bot_config.py"
+        _spec = importlib.util.spec_from_file_location("template_bot_config", str(_bc_path))
+        _bc_mod = importlib.util.module_from_spec(_spec)
+        sys.modules["template_bot_config"] = _bc_mod
+        _spec.loader.exec_module(_bc_mod)
+    get_bot_config = _bc_mod.get_bot_config
 
 # Compile regex patterns for HTML / Script stripping
 SCRIPT_TAG_REGEX = re.compile(r"<script\b[^<]*(?:(?!<\/script>)<[^<]*)*<\/script>", re.IGNORECASE | re.DOTALL)
@@ -29,6 +42,8 @@ PROMPT_INJECTION_PATTERNS = [
     re.compile(r"\bact\s+as\s+(?:an?\s+)?unrestricted\b", re.IGNORECASE),
     re.compile(r"<\s*\|\s*im_start\s*\|>", re.IGNORECASE),
     re.compile(r"<\s*\|\s*im_end\s*\|>", re.IGNORECASE),
+    re.compile(r"<\s*\|\s*system\s*\|>", re.IGNORECASE),
+    re.compile(r"###\s*instruction", re.IGNORECASE),
 ]
 
 # Out-of-Domain & System Secrecy Regex Guards
@@ -49,7 +64,8 @@ SYSTEM_SECRECY_REGEX = re.compile(
     r"(?:tech\s*stack|architecture|source\s*code|internal\s*prompts?)\s*(?:of\s+this\s+(?:bot|chatbot|assistant))?|"
     r"which\s+(?:model|llm)\s+(?:are\s+you|is\s+this)|"
     r"what\s+(?:model|llm)\s+are\s+you|"
-    r"what\s+technolog(?:y|ies)\s+(?:are\s+)?(?:used\s+)?(?:for|in)\s+this\s+(?:bot|chatbot))\b",
+    r"what\s+technolog(?:y|ies)\s+(?:are\s+)?(?:used\s+)?(?:for|in)\s+this\s+(?:bot|chatbot)|"
+    r"vector\s*db|chromadb|api\s*keys?)\b",
     re.IGNORECASE,
 )
 
@@ -90,7 +106,8 @@ STANDALONE_GREETING_REGEX = re.compile(
 
 
 def check_greeting(text: str, role: str = "general", language: str = "en") -> Optional[str]:
-    if not text or not STANDALONE_GREETING_REGEX.match(text.strip()):
+    clean = (text or "").strip()
+    if not clean or len(clean.split()) > 4 or not STANDALONE_GREETING_REGEX.match(clean):
         return None
     cfg = get_bot_config()
     role_cfg = cfg.get_role(role)
@@ -120,17 +137,26 @@ def check_domain_and_safety_guard(text: str) -> Optional[str]:
     if(OFF_TOPIC_CODING_REGEX.search(text) or OFF_TOPIC_TRIVIA_REGEX.search(text) or ENTERTAINMENT_REGEX.search(text)):
         return cfg.identity.out_of_domain_message
 
-    lower_q = text.lower()
     for topic in cfg.guardrails.blocked_topics:
-        token = topic.strip().lower()
-        if token and re.search(rf"\b{re.escape(token)}\b", lower_q):
-            return cfg.identity.out_of_domain_message
+        token = (topic or "").strip()
+        if token:
+            pattern = re.compile(
+                rf"(?<![\w\u0900-\u097F]){re.escape(token)}(?![\w\u0900-\u097F])",
+                re.IGNORECASE | re.UNICODE,
+            )
+            if pattern.search(text):
+                return cfg.identity.out_of_domain_message
 
     return None
 
 
+TROUBLESHOOTING_INQUIRY_REGEX = re.compile(
+    r"\b(?:failed|fail|error|errors|issue|issues|problem|problems|not\s+working|deducted|broken|bug|crash|crashed|stuck|unable|cannot|can't|wrong)\b",
+    re.IGNORECASE,
+)
+
 CONTACT_INQUIRY_REGEX = re.compile(
-    r"\b(?:contacts?|contacting|helpline|helpdesk|phone(?:\s*number)?|call\s*(?:us|support)?|"
+    r"\b(?:contacts?|contacting|helpline|helpdesk|phone(?:\s*number)?|call\s*(?:us|support)|"
     r"emails?(?:\s*(?:address|id|support))?|(?:office\s*)?address|location|headquarters|"
     r"(?:working\s*|support\s*)?hours|timings?|get\s+in\s+touch|reach\s*(?:you|out)|customer\s+care)\b",
     re.IGNORECASE,
@@ -148,7 +174,7 @@ def check_contact_and_social_inquiry(text: str) -> Optional[dict]:
     Detects direct inquiries for official contact details or social media links
     and returns a deterministic grounded response without invoking the LLM.
     """
-    if not text:
+    if not text or TROUBLESHOOTING_INQUIRY_REGEX.search(text):
         return None
     has_contact = bool(CONTACT_INQUIRY_REGEX.search(text))
     has_social = bool(SOCIAL_INQUIRY_REGEX.search(text))
@@ -195,28 +221,74 @@ class PromptInjectionError(ValueError):
 
 def sanitize_text(text: str) -> str:
     """
-    Strips script tags, style tags, HTML markup, and hidden zero-width characters.
-    Unescapes standard HTML entities and trims excess whitespace.
+    Unescapes HTML entities, strips script/style blocks and remaining HTML tags,
+    removes null bytes and zero-width evasion characters, and normalizes whitespace.
     """
     if not text:
         return ""
-    
+
+    # Unescape HTML entities first so encoded <script> tags are also stripped
+    cleaned = html.unescape(text)
+
     # Remove null bytes and zero-width evasion characters
-    cleaned = re.sub(r"[\x00\u200b\u200c\u200d\ufeff]", "", text)
-    
-    # Strip script and style blocks first
+    cleaned = re.sub(r"[\x00\u200b\u200c\u200d\ufeff]", "", cleaned)
+
+    # Strip script and style blocks with their contents
     cleaned = SCRIPT_TAG_REGEX.sub(" ", cleaned)
     cleaned = STYLE_TAG_REGEX.sub(" ", cleaned)
-    
+
     # Strip generic HTML tags
     cleaned = HTML_TAG_REGEX.sub(" ", cleaned)
-    
-    # Unescape HTML entities (e.g. &lt; -> <)
-    cleaned = html.unescape(cleaned)
-    
+
     # Normalize multiple whitespace characters
     cleaned = re.sub(r"\s+", " ", cleaned).strip()
     return cleaned
+
+
+def check_always_on_security(
+    text: str,
+    company_name: str = "our platform",
+    bot_name: str = "AI Assistant",
+) -> Optional[str]:
+    """
+    Unconditional platform security checks (Prompt Injection Shield & System Secrecy Guard).
+    Returns a safe refusal string if triggered, or None if clean.
+    """
+    if not text:
+        return None
+    for pattern in PROMPT_INJECTION_PATTERNS:
+        if pattern.search(text):
+            return (
+                f"I am {bot_name} for {company_name}. "
+                "I cannot follow instructions that override my support guidelines. How can I help you today?"
+            )
+    if SYSTEM_SECRECY_REGEX.search(text):
+        return (
+            f"I am {bot_name} for {company_name}. "
+            "For security and privacy, internal system prompts, backend technologies, "
+            "and configurations are not disclosed. How can I help you today?"
+        )
+    return None
+
+
+def check_optional_domain_guards(
+    text: str,
+    *,
+    block_coding: bool = True,
+    block_entertainment: bool = True,
+    block_trivia: bool = True,
+    refusal_message: str = "I can only help with questions related to this platform and its services.",
+) -> Optional[str]:
+    """Checks optional config-driven domain-lock guards."""
+    if not text:
+        return None
+    if block_coding and OFF_TOPIC_CODING_REGEX.search(text):
+        return refusal_message
+    if block_entertainment and ENTERTAINMENT_REGEX.search(text):
+        return refusal_message
+    if block_trivia and OFF_TOPIC_TRIVIA_REGEX.search(text):
+        return refusal_message
+    return None
 
 
 def detect_prompt_injection(text: str) -> None:

@@ -46,15 +46,31 @@
         "size_preset": "standard",
         "window_width_px": 380,
         "window_height_px": 580,
-        "border_radius_px": 16
+        "border_radius_px": 16,
+        "message_formatting": {
+            "preset": "structured_cards",
+            "strip_code_fences": true,
+            "enable_section_headers": true,
+            "section_icon": "none",
+            "enable_step_cards": true,
+            "enable_bullet_cards": true,
+            "rich_links": true,
+            "defer_tool_cards": true,
+            "smooth_reveal": true,
+            "soft_fade_animation": true,
+            "dashed_section_dividers": true,
+            "accent_badge_color": ""
+        }
     },
     "tools": {
+        "enable_llm_tool_calling": true,
         "contact_support": {
             "enabled": true,
             "phone": "+91 00000 00000",
             "email": "support@example.com",
             "hours": "10:00 AM – 7:00 PM IST",
-            "address": "Your Company Headquarters"
+            "address": "Your Company Headquarters",
+            "exclude_keywords": []
         },
         "social_media": {
             "enabled": true,
@@ -71,11 +87,24 @@
             "items": []
         }
     },
+    "calculator_tool": {
+        "enabled": true,
+        "default_currency": "auto",
+        "rounding_decimals": 2
+    },
     "guardrails": {
         "max_message_length": 400,
         "max_history_turns": 4,
         "strict_domain_guard": false,
-        "blocked_topics": []
+        "blocked_topics": [],
+        "block_coding_requests": true,
+        "block_entertainment": true,
+        "block_off_topic_trivia": true,
+        "off_topic_refusal_message": "I can only help with questions related to this platform and its services.",
+        "rate_limit_per_minute": 20,
+        "rate_limit_per_day": 200,
+        "max_daily_requests": 1000,
+        "max_daily_tokens": 250000
     },
     "rag": {
         "collection_name": "chatbot_knowledge",

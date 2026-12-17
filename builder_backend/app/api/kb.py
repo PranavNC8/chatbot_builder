@@ -25,6 +25,8 @@ from app.services.workspace_manager import get_workspace_dir
 
 router = APIRouter(prefix="/api/v1/projects/{project_id}", tags=["Knowledge Base"])
 
+_INGESTION_SEMAPHORE = asyncio.Semaphore(2)
+
 
 class ProjectDocResponse(BaseModel):
     model_config = ConfigDict(from_attributes=True)
@@ -116,15 +118,16 @@ async def upload_doc(
             detail=f"File exceeds maximum size of {studio_settings.max_upload_mb} MB",
         )
 
-    raw_docs_dir = get_workspace_dir(project.id) / "raw_docs"
-    raw_docs_dir.mkdir(parents=True, exist_ok=True)
-    target_path = raw_docs_dir / safe_name
-    target_path.write_bytes(content_bytes)
+    def _write_upload_sync() -> None:
+        raw_docs_dir = get_workspace_dir(project.id) / "raw_docs"
+        raw_docs_dir.mkdir(parents=True, exist_ok=True)
+        (raw_docs_dir / safe_name).write_bytes(content_bytes)
+        manifest = load_manifest(project.id)
+        manifest[safe_name] = clean_role
+        save_manifest(project.id, manifest)
 
     clean_role = (role_tag or "general").strip().lower()
-    manifest = load_manifest(project.id)
-    manifest[safe_name] = clean_role
-    save_manifest(project.id, manifest)
+    await asyncio.to_thread(_write_upload_sync)
 
     doc = (
         db.query(ProjectDoc)
@@ -151,7 +154,8 @@ async def upload_doc(
     db.refresh(doc)
 
     try:
-        await asyncio.to_thread(reindex_workspace_by_id, project.id)
+        async with _INGESTION_SEMAPHORE:
+            await asyncio.to_thread(reindex_workspace_by_id, project.id)
     except Exception:
         db.rollback()
         doc.status = "error"
@@ -239,7 +243,8 @@ async def upload_docs_batch(
     db.commit()
 
     try:
-        await asyncio.to_thread(reindex_workspace_by_id, project.id)
+        async with _INGESTION_SEMAPHORE:
+            await asyncio.to_thread(reindex_workspace_by_id, project.id)
     except Exception:
         db.rollback()
         for d in saved_docs:
@@ -263,13 +268,14 @@ async def ingest_url_doc(
     db: Session = Depends(get_db),
 ) -> UrlIngestResponse:
     project = _get_owned_project(db, project_id, current_user.id)
-    docs = await ingest_website_url(
-        db=db,
-        project=project,
-        url=payload.url,
-        role_tag=payload.role_tag,
-        max_pages=payload.max_pages,
-    )
+    async with _INGESTION_SEMAPHORE:
+        docs = await ingest_website_url(
+            db=db,
+            project=project,
+            url=payload.url,
+            role_tag=payload.role_tag,
+            max_pages=payload.max_pages,
+        )
     doc_responses = [ProjectDocResponse.model_validate(d) for d in docs]
     return UrlIngestResponse(
         docs=doc_responses,
@@ -314,13 +320,14 @@ def delete_doc(
 
 
 @router.post("/reindex")
-def trigger_reindex(
+async def trigger_reindex(
     project_id: str,
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
     project = _get_owned_project(db, project_id, current_user.id)
-    total_chunks = reindex_workspace(db, project)
+    async with _INGESTION_SEMAPHORE:
+        total_chunks = await asyncio.to_thread(reindex_workspace_by_id, project.id)
     return {"status": "reindexed", "total_chunks": total_chunks}
 
 

@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import {
   ArrowLeft,
+  BarChart3,
   Check,
   ChevronDown,
   ChevronRight,
@@ -10,6 +11,7 @@ import {
   FileText,
   Globe,
   Key,
+  Lock,
   Moon,
   Palette,
   Play,
@@ -40,6 +42,8 @@ import {
 } from "../api/studioClient";
 import LivePreviewWidget from "../components/LivePreviewWidget";
 import EmbedCodeModal from "../components/EmbedCodeModal";
+import AnalyticsTab from "../components/AnalyticsTab";
+import { DEFAULT_MESSAGE_FORMATTING } from "../utils/messageFormatting";
 
 const TABS = [
   { id: "ui", label: "UI, Branding & Size", icon: Palette },
@@ -47,6 +51,7 @@ const TABS = [
   { id: "kb", label: "Knowledge Base & FAQs", icon: Database },
   { id: "tools", label: "Contact & Tools", icon: Wrench },
   { id: "advanced", label: "LLM Providers & Routing", icon: Key },
+  { id: "analytics", label: "Analytics", icon: BarChart3 },
 ];
 
 const SIZE_PRESETS = [
@@ -130,6 +135,7 @@ export default function BuilderStudioPage({ projectId, onBack, theme = "light", 
   const [customModelMode, setCustomModelMode] = useState({});
   const [showAdvancedTuning, setShowAdvancedTuning] = useState(false);
   const [blockedTopicsText, setBlockedTopicsText] = useState("");
+  const [excludeKeywordsText, setExcludeKeywordsText] = useState("");
   const toastTimerRef = useRef(null);
 
   // Hosted Publish & Embed Modal state
@@ -170,6 +176,7 @@ export default function BuilderStudioPage({ projectId, onBack, theme = "light", 
         setProjectName(proj.name);
         setConfig(proj.config_json);
         setBlockedTopicsText(((proj.config_json?.guardrails?.blocked_topics) || []).join(", "));
+        setExcludeKeywordsText(((proj.config_json?.tools?.contact_support?.exclude_keywords) || []).join(", "));
         setConfiguredSecretKeys(proj.configured_secret_keys || []);
         setPublicBotKey(proj.public_bot_key || "");
         setIsPublished(proj.is_published !== false);
@@ -204,9 +211,31 @@ export default function BuilderStudioPage({ projectId, onBack, theme = "light", 
     setSaving(true);
     setError("");
     try {
+      const parsedExcluded = excludeKeywordsText
+        .split(",")
+        .map((s) => s.trim())
+        .filter(Boolean);
+      const parsedBlocked = blockedTopicsText
+        .split(",")
+        .map((s) => s.trim())
+        .filter(Boolean);
+      const nextConfig = {
+        ...config,
+        tools: {
+          ...(config?.tools || {}),
+          contact_support: {
+            ...(config?.tools?.contact_support || {}),
+            exclude_keywords: parsedExcluded,
+          },
+        },
+        guardrails: {
+          ...(config?.guardrails || {}),
+          blocked_topics: parsedBlocked,
+        },
+      };
       const payload = {
         name: projectName.trim() || "Chatbot",
-        config_json: config,
+        config_json: nextConfig,
       };
       const secretUpdates = {};
       for (const [k, v] of Object.entries(secretsInput)) {
@@ -878,6 +907,139 @@ export default function BuilderStudioPage({ projectId, onBack, theme = "light", 
                   </div>
                 </div>
 
+                {(() => {
+                  const msgFmt = {
+                    ...DEFAULT_MESSAGE_FORMATTING,
+                    ...(ui.message_formatting || {}),
+                  };
+                  const updateMsgFmt = (patch) =>
+                    updateConfigSection("ui", {
+                      message_formatting: {
+                        ...msgFmt,
+                        ...patch,
+                      },
+                    });
+                  const applyPreset = (preset) => {
+                    if (preset === "plain_text") {
+                      updateMsgFmt({
+                        preset: "plain_text",
+                        strip_code_fences: true,
+                        enable_section_headers: false,
+                        enable_step_cards: false,
+                        enable_bullet_cards: false,
+                        dashed_section_dividers: false,
+                        rich_links: false,
+                      });
+                    } else if (preset === "clean_markdown") {
+                      updateMsgFmt({
+                        preset: "clean_markdown",
+                        strip_code_fences: true,
+                        enable_section_headers: true,
+                        enable_step_cards: false,
+                        enable_bullet_cards: false,
+                        dashed_section_dividers: false,
+                        rich_links: true,
+                      });
+                    } else {
+                      updateMsgFmt({
+                        preset: "structured_cards",
+                        strip_code_fences: true,
+                        enable_section_headers: true,
+                        enable_step_cards: true,
+                        enable_bullet_cards: true,
+                        dashed_section_dividers: true,
+                        rich_links: true,
+                      });
+                    }
+                  };
+                  return (
+                    <div className="section-card">
+                      <h3>Chat Message Formatting</h3>
+                      <p className="field-help">
+                        Control how AI responses are structured, styled, and revealed in both Studio Preview and the deployed widget.
+                      </p>
+                      <div className="form-grid-2">
+                        <label className="field-group">
+                          <span>Formatting Preset</span>
+                          <select
+                            value={msgFmt.preset || "structured_cards"}
+                            onChange={(e) => applyPreset(e.target.value)}
+                          >
+                            <option value="structured_cards">Structured Cards (Recommended)</option>
+                            <option value="clean_markdown">Clean Markdown</option>
+                            <option value="plain_text">Plain Text</option>
+                          </select>
+                        </label>
+                        <label className="field-group">
+                          <span>Section Header Icon</span>
+                          <select
+                            value={msgFmt.section_icon || "none"}
+                            onChange={(e) => updateMsgFmt({ section_icon: e.target.value })}
+                          >
+                            <option value="none">None</option>
+                            <option value="dot">Accent Dot</option>
+                            <option value="sparkle">Sparkle</option>
+                            <option value="chevron">Chevron</option>
+                            <option value="bar">Accent Bar</option>
+                          </select>
+                        </label>
+                        <label className="color-field">
+                          <span>Accent Badge Color (Optional)</span>
+                          <div className="color-input-row">
+                            <input
+                              type="color"
+                              aria-label="Accent badge color picker"
+                              value={msgFmt.accent_badge_color || ui.primary_color || "#1D4ED8"}
+                              onChange={(e) => updateMsgFmt({ accent_badge_color: e.target.value })}
+                            />
+                            <input
+                              type="text"
+                              aria-label="Accent badge hex value"
+                              autoComplete="off"
+                              spellCheck={false}
+                              placeholder="Inherit primary color…"
+                              value={msgFmt.accent_badge_color || ""}
+                              onChange={(e) => updateMsgFmt({ accent_badge_color: e.target.value })}
+                            />
+                            {msgFmt.accent_badge_color && (
+                              <button
+                                type="button"
+                                className="btn btn-ghost btn-sm"
+                                onClick={() => updateMsgFmt({ accent_badge_color: "" })}
+                              >
+                                Reset
+                              </button>
+                            )}
+                          </div>
+                        </label>
+                      </div>
+
+                      <div className="form-grid-2" style={{ marginTop: "14px" }}>
+                        {[
+                          ["strip_code_fences", "Strip outer markdown code fences"],
+                          ["enable_section_headers", "Render bold section headers"],
+                          ["dashed_section_dividers", "Dashed dividers between sections"],
+                          ["enable_step_cards", "Render numbered steps as cards"],
+                          ["enable_bullet_cards", "Render bullet lists as cards"],
+                          ["rich_links", "Clickable styled HTTP/HTTPS links"],
+                          ["defer_tool_cards", "Show tool cards after text finishes"],
+                          ["smooth_reveal", "60fps word-boundary smooth reveal"],
+                          ["soft_fade_animation", "Soft fade-in on new messages"],
+                        ].map(([fieldKey, label]) => (
+                          <label key={fieldKey} className="toggle-field">
+                            <input
+                              type="checkbox"
+                              checked={Boolean(msgFmt[fieldKey])}
+                              onChange={(e) => updateMsgFmt({ [fieldKey]: e.target.checked })}
+                            />
+                            <span>{label}</span>
+                          </label>
+                        ))}
+                      </div>
+                    </div>
+                  );
+                })()}
+
                 <div className="test-preview-bar">
                   <span>Verify theme colors, logo, and live dimensions</span>
                   <button
@@ -1050,6 +1212,9 @@ export default function BuilderStudioPage({ projectId, onBack, theme = "light", 
                         <Plus size={14} /> Add Role
                       </button>
                     </div>
+                    <p className="field-help" style={{ marginBottom: 10 }}>
+                      Roles tailor tone and knowledge per persona, but visitors can switch roles freely—do not upload confidential or access-restricted documents.
+                    </p>
 
                     {roles.map((r, idx) => (
                       <div key={idx} className="subcard">
@@ -1166,6 +1331,12 @@ export default function BuilderStudioPage({ projectId, onBack, theme = "light", 
                 {kbBanner && (
                   <div className={kbBanner.type === "error" ? "alert-error" : "alert-success"}>
                     {kbBanner.text}
+                  </div>
+                )}
+
+                {enableRoles && (
+                  <div className="field-help" style={{ marginBottom: 10, padding: "8px 12px", borderRadius: 8, border: "1px solid var(--border-subtle)", background: "var(--bg-surface)" }}>
+                    Roles tailor tone and knowledge per persona, but visitors can switch roles freely—do not upload confidential or access-restricted documents.
                   </div>
                 )}
 
@@ -1451,6 +1622,33 @@ export default function BuilderStudioPage({ projectId, onBack, theme = "light", 
                       </label>
                     ))}
                   </div>
+                  <label className="field-group" style={{ marginTop: 12 }}>
+                    <span>Skip helpline card if message mentions…</span>
+                    <input
+                      type="text"
+                      autoComplete="off"
+                      placeholder="dsp, pilot, dealer, farmer…"
+                      value={excludeKeywordsText}
+                      onChange={(e) => {
+                        setExcludeKeywordsText(e.target.value);
+                        setDirty(true);
+                      }}
+                      onBlur={() => {
+                        updateConfigSection("tools", {
+                          contact_support: {
+                            ...contact,
+                            exclude_keywords: excludeKeywordsText
+                              .split(",")
+                              .map((s) => s.trim())
+                              .filter(Boolean),
+                          },
+                        });
+                      }}
+                    />
+                    <span className="field-help">
+                      Comma-separated keywords. Operational queries mentioning these words skip the static helpline card and go to RAG/LLM.
+                    </span>
+                  </label>
                 </div>
 
                 <div className="section-card">
@@ -1578,6 +1776,75 @@ export default function BuilderStudioPage({ projectId, onBack, theme = "light", 
                       </button>
                     </div>
                   ))}
+                </div>
+
+                <div className="section-card">
+                  <div className="section-row-head">
+                    <h3>Dynamic LLM Tool Calling</h3>
+                    <label className="toggle-field">
+                      <input
+                        type="checkbox"
+                        checked={tools.enable_llm_tool_calling !== false}
+                        onChange={(e) =>
+                          updateConfigSection("tools", { enable_llm_tool_calling: e.target.checked })
+                        }
+                      />
+                      <span>Enabled</span>
+                    </label>
+                  </div>
+                  <p className="field-help">
+                    Passes enabled tool schemas (contact, social, app links, safe AST calculator) to the LLM mid-stream, with automatic fallback if the selected model does not support tool calling.
+                  </p>
+                </div>
+
+                <div className="section-card">
+                  <div className="section-row-head">
+                    <h3>Smart Calculator Tool (Zero-Setup)</h3>
+                    <label className="toggle-field">
+                      <input
+                        type="checkbox"
+                        checked={config?.calculator_tool?.enabled !== false}
+                        onChange={(e) =>
+                          updateConfigSection("calculator_tool", { enabled: e.target.checked })
+                        }
+                      />
+                      <span>Enabled</span>
+                    </label>
+                  </div>
+                  <p className="field-help" style={{ marginBottom: 10 }}>
+                    Evaluates arithmetic expressions safely via Python AST using numbers from your uploaded Knowledge Base docs—no manual pricing tables required.
+                  </p>
+                  <div className="form-grid-2">
+                    <label className="field-group">
+                      <span>Default Currency</span>
+                      <select
+                        value={config?.calculator_tool?.default_currency ?? "auto"}
+                        onChange={(e) =>
+                          updateConfigSection("calculator_tool", { default_currency: e.target.value })
+                        }
+                      >
+                        <option value="auto">auto</option>
+                        <option value="USD">USD</option>
+                        <option value="INR">INR</option>
+                        <option value="EUR">EUR</option>
+                        <option value="GBP">GBP</option>
+                      </select>
+                    </label>
+                    <label className="field-group">
+                      <span>Rounding Decimals</span>
+                      <input
+                        type="number"
+                        min={0}
+                        max={6}
+                        value={config?.calculator_tool?.rounding_decimals ?? 2}
+                        onChange={(e) =>
+                          updateConfigSection("calculator_tool", {
+                            rounding_decimals: Math.max(0, Math.min(6, Number(e.target.value) || 0)),
+                          })
+                        }
+                      />
+                    </label>
+                  </div>
                 </div>
 
                 <div className="test-preview-bar">
@@ -1747,6 +2014,54 @@ export default function BuilderStudioPage({ projectId, onBack, theme = "light", 
 
                   {showAdvancedTuning && (
                     <div style={{ marginTop: 14 }}>
+                      <div className="security-status-box">
+                        <div className="security-status-label">Always-On Platform Security</div>
+                        <div className="security-pill-bar">
+                          {["XSS Sanitization", "Prompt Injection Shield", "System Secrecy Guard"].map((item) => (
+                            <span key={item} className="security-pill">
+                              <Lock size={11} aria-hidden="true" />
+                              <span>{item}</span>
+                            </span>
+                          ))}
+                        </div>
+                      </div>
+
+                      <div className="security-toggles-box">
+                        <div className="security-status-label">Domain-Lock Guards</div>
+                        <div className="security-toggle-list">
+                          {[
+                            ["block_coding_requests", "Block coding requests"],
+                            ["block_entertainment", "Block jokes & entertainment"],
+                            ["block_off_topic_trivia", "Block off-topic trivia"],
+                          ].map(([key, label]) => (
+                            <label key={key} className="toggle-field">
+                              <input
+                                type="checkbox"
+                                checked={guardrails[key] !== false}
+                                onChange={(e) =>
+                                  updateConfigSection("guardrails", { [key]: e.target.checked })
+                                }
+                              />
+                              <span>{label}</span>
+                            </label>
+                          ))}
+                        </div>
+                        <label className="field-group" style={{ marginTop: 10 }}>
+                          <span>Off-Topic Refusal Message</span>
+                          <input
+                            type="text"
+                            autoComplete="off"
+                            placeholder="I can only help with questions related to this platform and its services…"
+                            value={guardrails.off_topic_refusal_message ?? "I can only help with questions related to this platform and its services."}
+                            onChange={(e) =>
+                              updateConfigSection("guardrails", {
+                                off_topic_refusal_message: e.target.value,
+                              })
+                            }
+                          />
+                        </label>
+                      </div>
+
                       <div className="form-grid-2">
                         <label className="field-group">
                           <span>Max Message Length</span>
@@ -1863,6 +2178,87 @@ export default function BuilderStudioPage({ projectId, onBack, theme = "light", 
                           />
                         </label>
                       </div>
+                      <div className="form-grid-2" style={{ marginTop: 12 }}>
+                        <label className="field-group">
+                          <span>Daily Request Cap (0 = unlimited)</span>
+                          <input
+                            type="number"
+                            min={0}
+                            max={100000}
+                            value={guardrails.max_daily_requests ?? 1000}
+                            onChange={(e) =>
+                              updateConfigSection("guardrails", {
+                                max_daily_requests: e.target.value === "" ? "" : Number(e.target.value),
+                              })
+                            }
+                            onBlur={() => {
+                              const raw = guardrails.max_daily_requests;
+                              if (raw === "" || Number.isNaN(Number(raw))) {
+                                updateConfigSection("guardrails", { max_daily_requests: 1000 });
+                              }
+                            }}
+                          />
+                        </label>
+                        <label className="field-group">
+                          <span>Daily Token Cap (0 = unlimited)</span>
+                          <input
+                            type="number"
+                            min={0}
+                            max={50000000}
+                            step={1000}
+                            value={guardrails.max_daily_tokens ?? 250000}
+                            onChange={(e) =>
+                              updateConfigSection("guardrails", {
+                                max_daily_tokens: e.target.value === "" ? "" : Number(e.target.value),
+                              })
+                            }
+                            onBlur={() => {
+                              const raw = guardrails.max_daily_tokens;
+                              if (raw === "" || Number.isNaN(Number(raw))) {
+                                updateConfigSection("guardrails", { max_daily_tokens: 250000 });
+                              }
+                            }}
+                          />
+                        </label>
+                      </div>
+                      <div className="form-grid-2" style={{ marginTop: 12 }}>
+                        <label className="field-group">
+                          <span>Per-IP Rate Limit (Requests / min)</span>
+                          <input
+                            type="number"
+                            min={1}
+                            max={1000}
+                            value={guardrails.rate_limit_per_minute ?? 20}
+                            onChange={(e) =>
+                              updateConfigSection("guardrails", {
+                                rate_limit_per_minute: e.target.value === "" ? "" : Number(e.target.value),
+                              })
+                            }
+                            onBlur={() => {
+                              const n = Number(guardrails.rate_limit_per_minute);
+                              if (!n || n < 1) updateConfigSection("guardrails", { rate_limit_per_minute: 20 });
+                            }}
+                          />
+                        </label>
+                        <label className="field-group">
+                          <span>Per-IP Rate Limit (Requests / day)</span>
+                          <input
+                            type="number"
+                            min={1}
+                            max={50000}
+                            value={guardrails.rate_limit_per_day ?? 200}
+                            onChange={(e) =>
+                              updateConfigSection("guardrails", {
+                                rate_limit_per_day: e.target.value === "" ? "" : Number(e.target.value),
+                              })
+                            }
+                            onBlur={() => {
+                              const n = Number(guardrails.rate_limit_per_day);
+                              if (!n || n < 1) updateConfigSection("guardrails", { rate_limit_per_day: 200 });
+                            }}
+                          />
+                        </label>
+                      </div>
                       <label className="field-group">
                         <span>Blocked Topics (comma-separated)</span>
                         <input
@@ -1887,6 +2283,9 @@ export default function BuilderStudioPage({ projectId, onBack, theme = "light", 
                 </div>
               </div>
             )}
+
+            {/* TAB 6: ANALYTICS */}
+            {activeTab === "analytics" && <AnalyticsTab projectId={projectId} />}
           </div>
         </section>
 

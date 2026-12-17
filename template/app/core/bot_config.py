@@ -67,6 +67,31 @@ class RoleConfig(BaseModel):
         return normalized
 
 
+class MessageFormattingConfig(BaseModel):
+    preset: Literal["structured_cards", "clean_minimal", "compact"] = "structured_cards"
+    strip_code_fences: bool = True
+    enable_section_headers: bool = True
+    section_icon: Literal["none", "sparkle", "dot", "chevron"] = "none"
+    enable_step_cards: bool = True
+    enable_bullet_cards: bool = True
+    rich_links: bool = True
+    defer_tool_cards: bool = True
+    smooth_reveal: bool = True
+    soft_fade_animation: bool = True
+    dashed_section_dividers: bool = True
+    accent_badge_color: str = ""
+
+    @field_validator("accent_badge_color")
+    @classmethod
+    def validate_optional_hex(cls, value: str) -> str:
+        cleaned = (value or "").strip()
+        if not cleaned:
+            return ""
+        if not HEX_COLOR_RE.match(cleaned):
+            raise ValueError(f"Invalid hex color: {value}")
+        return cleaned
+
+
 class UIConfig(BaseModel):
     primary_color: str = "#1D4ED8"
     accent_color: str = "#10B981"
@@ -85,6 +110,7 @@ class UIConfig(BaseModel):
     window_width_px: int = Field(default=380, ge=320, le=560)
     window_height_px: int = Field(default=580, ge=400, le=780)
     border_radius_px: int = Field(default=16, ge=0, le=32)
+    message_formatting: MessageFormattingConfig = Field(default_factory=MessageFormattingConfig)
 
     @field_validator(
         "primary_color", "accent_color", "bg_color", "surface_color", "text_color"
@@ -102,6 +128,7 @@ class ContactSupportToolConfig(BaseModel):
     email: str = ""
     hours: str = ""
     address: str = ""
+    exclude_keywords: List[str] = Field(default_factory=list)
 
 
 class SocialMediaToolConfig(BaseModel):
@@ -121,6 +148,7 @@ class AppLinksToolConfig(BaseModel):
 
 
 class ToolsConfig(BaseModel):
+    enable_llm_tool_calling: bool = True
     contact_support: ContactSupportToolConfig = Field(
         default_factory=ContactSupportToolConfig
     )
@@ -128,11 +156,28 @@ class ToolsConfig(BaseModel):
     app_links: AppLinksToolConfig = Field(default_factory=AppLinksToolConfig)
 
 
+class CalculatorToolConfig(BaseModel):
+    enabled: bool = True
+    default_currency: Literal["auto", "USD", "INR", "EUR", "GBP"] = "auto"
+    rounding_decimals: int = Field(default=2, ge=0, le=6)
+
+
 class GuardrailsConfig(BaseModel):
     max_message_length: int = Field(default=400, ge=50, le=2000)
     max_history_turns: int = Field(default=4, ge=1, le=20)
     strict_domain_guard: bool = False
     blocked_topics: List[str] = Field(default_factory=list)
+    block_coding_requests: bool = True
+    block_entertainment: bool = True
+    block_off_topic_trivia: bool = True
+    off_topic_refusal_message: str = Field(
+        default="I can only help with questions related to this platform and its services.",
+        max_length=500,
+    )
+    rate_limit_per_minute: int = Field(default=20, ge=1, le=1000)
+    rate_limit_per_day: int = Field(default=200, ge=1, le=50000)
+    max_daily_requests: int = Field(default=1000, ge=0, le=100000)
+    max_daily_tokens: int = Field(default=250000, ge=0, le=50000000)
 
 
 class RAGConfig(BaseModel):
@@ -190,6 +235,9 @@ class BotConfig(BaseModel):
     )
     ui: UIConfig = Field(default_factory=UIConfig)
     tools: ToolsConfig = Field(default_factory=ToolsConfig)
+    calculator_tool: CalculatorToolConfig = Field(default_factory=CalculatorToolConfig)
+    # Optional legacy field kept for backwards-compatibility when loading older bot_config.json
+    pricing_calculator: Optional[dict] = Field(default=None, exclude=True)
     guardrails: GuardrailsConfig = Field(default_factory=GuardrailsConfig)
     rag: RAGConfig = Field(default_factory=RAGConfig)
     llm_routing: LLMRoutingConfig = Field(default_factory=LLMRoutingConfig)

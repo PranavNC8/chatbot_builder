@@ -22,7 +22,8 @@ from app.schemas.projects import (
     ProjectSummaryResponse,
     ProjectUpdateRequest,
 )
-from app.services.provider_service import PROVIDER_CATALOG, _validate_provider_url, fetch_provider_models
+from app.core.url_safety import validate_safe_url
+from app.services.provider_service import PROVIDER_CATALOG, fetch_provider_models
 from app.services.workspace_manager import (
     delete_workspace,
     generate_unique_slug,
@@ -318,7 +319,7 @@ async def test_connection(
         base_url = (payload.base_url or meta.get("base_url") or "").strip()
 
     if base_url:
-        _validate_provider_url(provider, base_url)
+        validate_safe_url(base_url, allow_local=True)
 
     model = (payload.model or default_models.get(provider, "gpt-4o-mini")).strip()
     explicit_slot = (payload.secret_key or "").strip()

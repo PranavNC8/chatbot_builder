@@ -54,7 +54,7 @@
   height: var(--cb-height, 580px);
   max-height: calc(100vh - 100px);
   max-width: calc(100vw - 32px);
-  background: var(--cb-surface);
+  background: var(--cb-bg);
   border-radius: var(--cb-radius, 16px);
   box-shadow: 0 24px 60px -12px rgba(15, 23, 42, 0.28),
               0 0 0 1px color-mix(in srgb, var(--cb-primary) 15%, transparent);
@@ -579,7 +579,7 @@
   margin-top: 6px;
   position: relative;
   z-index: 3;
-  background: var(--cb-bg);
+  background: var(--cb-surface);
   border-radius: 18px;
   padding: 15px;
   border: 1px solid rgba(226, 232, 240, 0.9);
@@ -639,7 +639,7 @@
 }
 
 .bm-role-card {
-  background: var(--cb-bg);
+  background: var(--cb-surface);
   border-radius: 16px;
   padding: 11px 13px;
   border: 1px solid rgba(226, 232, 240, 0.85);
@@ -765,7 +765,7 @@
 }
 
 .bm-msg-row.bm-bot .bm-msg-bubble {
-  background: var(--cb-bg);
+  background: var(--cb-surface);
   color: var(--cb-text);
   border: 1px solid #CBD5E1;
   border-radius: 18px 18px 18px 4px;
@@ -959,7 +959,7 @@
 
 /* APP DOWNLOAD CARD */
 .bm-app-card {
-  background: #F8FAFC;
+  background: var(--cb-surface);
   border: 1px solid #CBD5E1;
   border-radius: 14px;
   padding: 12px 14px;
@@ -986,7 +986,8 @@
   width: 36px;
   height: 36px;
   border-radius: 9px;
-  background: #FFFFFF;
+  background: var(--cb-bg);
+  color: var(--cb-primary);
   border: 1px solid #CBD5E1;
   display: flex;
   align-items: center;
@@ -998,24 +999,24 @@
 .bm-app-name-text {
   font-size: 13.5px;
   font-weight: 700;
-  color: #0F172A;
+  color: var(--cb-text);
   line-height: 1.25;
 }
 
 .bm-app-rating-text {
   font-size: 11px;
-  color: #475569;
+  color: color-mix(in srgb, var(--cb-text) 65%, transparent);
   margin-top: 2px;
 }
 
 .bm-app-verified-tag {
   font-size: 10px;
   font-weight: 700;
-  background: #DCFCE7;
-  color: #15803D;
+  background: color-mix(in srgb, var(--cb-accent) 16%, var(--cb-bg));
+  color: color-mix(in srgb, var(--cb-accent) 75%, #000000);
   padding: 3px 8px;
   border-radius: 6px;
-  border: 1px solid #BBF7D0;
+  border: 1px solid color-mix(in srgb, var(--cb-accent) 35%, transparent);
   white-space: nowrap;
 }
 
@@ -1023,6 +1024,25 @@
   display: flex;
   flex-direction: column;
   gap: 7px;
+}
+
+.bm-app-action-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.bm-app-platform-pill {
+  font-size: 10px;
+  font-weight: 600;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.18);
+}
+
+.bm-webportal-btn .bm-app-platform-pill {
+  background: color-mix(in srgb, var(--cb-primary) 10%, var(--cb-surface));
+  color: var(--cb-primary);
 }
 
 .bm-playstore-btn {
@@ -1769,4 +1789,92 @@
     height: 54px;
     min-width: 54px;
   }
+}
+
+/* Customizable Message Formatting & Tables */
+.bm-msg-section-block.is-dashed {
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px dashed color-mix(in srgb, var(--cb-text) 16%, transparent);
+}
+
+.bm-structured-response.is-compact .bm-msg-step-card,
+.bm-structured-response.is-compact .bm-msg-bullet-item {
+  padding: 5px 8px;
+  margin-bottom: 4px;
+}
+
+.bm-msg-step-card .bm-step-subbullets {
+  margin-top: 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.bm-msg-step-card .bm-msg-bullet-item {
+  background: var(--cb-bg);
+  border: 1px solid color-mix(in srgb, var(--cb-text) 12%, transparent);
+  border-radius: 8px;
+  padding: 5px 8px;
+}
+
+.bm-msg-bullet-plain {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  margin: 2px 0;
+  font-size: 13.5px;
+  line-height: 1.5;
+}
+
+.bm-sec-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  background: var(--cb-primary);
+  display: inline-block;
+  flex-shrink: 0;
+}
+
+.bm-sec-chevron {
+  color: var(--cb-primary);
+  font-weight: 800;
+  line-height: 1;
+}
+
+.bm-msg-link-plain {
+  color: var(--cb-primary);
+  text-decoration: underline;
+}
+
+.bm-msg-table-wrap {
+  overflow-x: auto;
+  margin: 6px 0;
+}
+
+.bm-msg-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+}
+
+.bm-msg-table th,
+.bm-msg-table td {
+  border: 1px solid color-mix(in srgb, var(--cb-text) 16%, transparent);
+  padding: 5px 7px;
+  text-align: left;
+}
+
+.bm-msg-table th {
+  background: var(--cb-bg);
+  font-weight: 700;
+}
+
+.bm-msg-fade {
+  animation: bmMsgFade 0.2s ease-out;
+}
+
+@keyframes bmMsgFade {
+  from { opacity: 0.72; }
+  to { opacity: 1; }
 }

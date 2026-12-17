@@ -72,14 +72,16 @@ function getSessionId(botKey) {
   const storageKey = botKey ? `chatbot_${botKey}_session_id` : 'chatbot_session_id';
   let sid = sessionStorage.getItem(storageKey);
   if (!sid) {
+    let rawUuid;
     try {
-      sid = crypto.randomUUID();
+      rawUuid = crypto.randomUUID();
     } catch (_e) {
-      sid = 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (c) => {
+      rawUuid = 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (c) => {
         const r = (Math.random() * 16) | 0;
         return (c === 'x' ? r : (r & 0x3) | 0x8).toString(16);
       });
     }
+    sid = `sess_${rawUuid}`;
     sessionStorage.setItem(storageKey, sid);
   }
   return sid;
