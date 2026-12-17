@@ -1,11 +1,13 @@
 import React, { useEffect, useRef, useState } from "react";
 import {
   BookOpen,
+  Bot,
   Building2,
   ChevronRight,
   ExternalLink,
   FileText,
   Globe,
+  Headphones,
   HelpCircle,
   Home,
   Mail,
@@ -770,12 +772,32 @@ export default function LivePreviewWidget({
     }
   }, [previewCommand?.id]);
 
+  const FONT_STACKS = {
+    inter: '"Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif',
+    system: '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif',
+    poppins: '"Poppins", "Inter", -apple-system, sans-serif',
+    roboto: '"Roboto", -apple-system, "Segoe UI", sans-serif',
+    mono: 'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace',
+  };
+  const bubbleStyle = ui.bubble_style || "filled";
+  const launcherShape = ui.launcher_shape || "circle";
+  const launcherIcon = ui.launcher_icon || "chat";
+  const showBotAvatar = ui.show_bot_avatar !== false;
+  const resolvedLauncherLabel = (ui.launcher_label || ui.launcher_text || identity.bot_name || "Ask Support AI").trim();
+
   const cssVars = {
     "--cb-primary": ui.primary_color || "#1D4ED8",
     "--cb-accent": ui.accent_color || "#10B981",
     "--cb-bg": ui.bg_color || ui.background_color || "#FFFFFF",
     "--cb-surface": ui.surface_color || "#F8FAFC",
     "--cb-text": ui.text_color || "#0F172A",
+    "--cb-user-bubble-bg": ui.user_bubble_bg || ui.primary_color || "#1D4ED8",
+    "--cb-user-bubble-text": ui.user_bubble_text || "#FFFFFF",
+    "--cb-bot-bubble-bg": ui.bot_bubble_bg || ui.surface_color || "#F8FAFC",
+    "--cb-bot-bubble-text": ui.bot_bubble_text || ui.text_color || "#0F172A",
+    "--cb-bubble-radius": `${ui.bubble_radius ?? 14}px`,
+    "--cb-font-family": FONT_STACKS[ui.font_family] || FONT_STACKS.inter,
+    "--cb-font-size": `${ui.font_size || "14"}px`,
     "--cb-width": `${ui.window_width_px || 380}px`,
     "--cb-height": `${ui.window_height_px || 580}px`,
     "--cb-radius": `${ui.border_radius_px ?? 16}px`,
@@ -783,6 +805,14 @@ export default function LivePreviewWidget({
 
   const isLeft = ui.position === "bottom-left";
   const launcherStyle = ui.launcher_style || "morphing_pill";
+
+  const renderLauncherIcon = (size = 18) => {
+    if (ui.logo_data_url && ui.logo_data_url.trim()) return renderLogo(size + 2);
+    if (launcherIcon === "sparkle") return <Sparkles size={size} aria-hidden="true" />;
+    if (launcherIcon === "bot") return <Bot size={size} aria-hidden="true" />;
+    if (launcherIcon === "headset") return <Headphones size={size} aria-hidden="true" />;
+    return <MessageSquare size={size} aria-hidden="true" />;
+  };
 
   const renderLogo = (size = 20) => {
     if (ui.logo_data_url && ui.logo_data_url.trim()) {
@@ -800,7 +830,7 @@ export default function LivePreviewWidget({
 
   return (
     <div
-      className={`pv-widget-anchor ${isLeft ? "pv-left" : "pv-right"}`}
+      className={`pv-widget-anchor ${isLeft ? "pv-left" : "pv-right"} pv-bubble-${bubbleStyle}`}
       style={cssVars}
     >
       {isOpen && (
@@ -943,6 +973,11 @@ export default function LivePreviewWidget({
                     key={msg.id}
                     className={`pv-msg-row ${msg.sender === "user" ? "pv-user" : "pv-bot"}`}
                   >
+                    {msg.sender === "bot" && showBotAvatar && (
+                      <div className="pv-msg-avatar" aria-hidden="true">
+                        {renderLogo(16)}
+                      </div>
+                    )}
                     <div className="pv-msg-bubble">
                       {msg.sender === "bot" ? (
                         <FormattedPreviewMessage text={msg.text} formatting={ui.message_formatting} />
@@ -1051,19 +1086,22 @@ export default function LivePreviewWidget({
 
       <button
         type="button"
-        className={`pv-launcher pv-launcher-${launcherStyle} ${isOpen ? "is-open" : ""}`}
+        className={`pv-launcher pv-launcher-${launcherStyle} pv-launcher-shape-${launcherShape} ${
+          ui.launcher_pulse && !isOpen ? "pv-launcher-pulse" : ""
+        } ${isOpen ? "is-open" : ""}`}
         onClick={() => setIsOpen((prev) => !prev)}
+        aria-label={isOpen ? "Close chat" : resolvedLauncherLabel}
       >
         {isOpen ? (
-          <X size={20} />
+          <X size={20} aria-hidden="true" />
         ) : (
           <>
             <span className="pv-launcher-icon">
-              {ui.logo_data_url ? renderLogo(20) : <MessageSquare size={18} />}
+              {renderLauncherIcon(18)}
             </span>
-            {launcherStyle !== "circle_only" && (
+            {(launcherShape === "pill" || (launcherShape === "circle" && launcherStyle !== "circle_only")) && (
               <span className="pv-launcher-label">
-                {ui.launcher_text || identity.bot_name || "Ask Support AI"}
+                {resolvedLauncherLabel}
               </span>
             )}
           </>
