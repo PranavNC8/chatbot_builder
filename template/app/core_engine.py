@@ -23,6 +23,24 @@ from openai import AsyncOpenAI
 logger = logging.getLogger(__name__)
 
 _BOT_CONFIG_CLS = None
+_SECURITY_MOD = None
+
+
+def _get_security_module():
+    global _SECURITY_MOD
+    if _SECURITY_MOD is None:
+        if "template_core_security" in sys.modules:
+            _SECURITY_MOD = sys.modules["template_core_security"]
+            return _SECURITY_MOD
+        sec_path = Path(__file__).resolve().parent / "core" / "security.py"
+        spec = importlib.util.spec_from_file_location("template_core_security", str(sec_path))
+        if spec is None or spec.loader is None:
+            raise RuntimeError(f"Unable to load security module from {sec_path}")
+        mod = importlib.util.module_from_spec(spec)
+        sys.modules["template_core_security"] = mod
+        spec.loader.exec_module(mod)
+        _SECURITY_MOD = mod
+    return _SECURITY_MOD
 
 
 def _get_bot_config_class():
@@ -351,11 +369,37 @@ async def run_chat_pipeline(
     token, tool_card, sources, meta, error, done.
     """
     bot_cfg_cls = _get_bot_config_class()
+    sec = _get_security_module()
     cfg = bot_cfg_cls.model_validate(bot_config)
-    clean_query = (user_message or "").strip()
+    clean_query = sec.sanitize_text(user_message or "")
     active_role = cfg.get_role(role).id
     default_role_id = cfg.get_default_role().id
     active_embed = embed_fn or _default_embed_texts
+
+    if not clean_query:
+        reply = cfg.identity.out_of_domain_message
+        yield {"type": "meta", "resolution_source": "guardrail_security", "provider": "local_rule", "model": "sanitize", "assistant_response": reply}
+        yield {"type": "token", "text": reply}
+        yield {"type": "done", "model": "guardrail_security", "role": active_role}
+        return
+
+    # 0. Always-On Platform Security (Prompt Injection Shield & System Secrecy Guard)
+    sec_refusal = sec.check_always_on_security(
+        clean_query,
+        company_name=cfg.identity.company_name,
+        bot_name=cfg.identity.bot_name,
+    )
+    if sec_refusal:
+        yield {
+            "type": "meta",
+            "resolution_source": "guardrail_security",
+            "provider": "local_rule",
+            "model": "guardrail_security",
+            "assistant_response": sec_refusal,
+        }
+        yield {"type": "token", "text": sec_refusal}
+        yield {"type": "done", "model": "guardrail_security", "role": active_role}
+        return
 
     # 1. Whole-Message Greeting Fast-Path
     if is_whole_greeting(clean_query):
@@ -365,12 +409,25 @@ async def run_chat_pipeline(
         yield {"type": "done", "model": "greeting", "role": active_role}
         return
 
-    # 2. Unicode / Devanagari-Safe Blocked-Topic Guardrail
+    # 2. Unicode / Devanagari-Safe Blocked-Topic Guardrail + Optional Domain-Lock Guards
     if check_blocked_topics(clean_query, cfg.guardrails.blocked_topics or []):
         reply = cfg.identity.out_of_domain_message
         yield {"type": "meta", "resolution_source": "guardrail", "provider": "local_rule", "model": "guardrail", "assistant_response": reply}
         yield {"type": "token", "text": reply}
         yield {"type": "done", "model": "guardrail", "role": active_role}
+        return
+
+    domain_refusal = sec.check_optional_domain_guards(
+        clean_query,
+        block_coding=cfg.guardrails.block_coding_requests,
+        block_entertainment=cfg.guardrails.block_entertainment,
+        block_trivia=cfg.guardrails.block_off_topic_trivia,
+        refusal_message=cfg.guardrails.off_topic_refusal_message,
+    )
+    if domain_refusal:
+        yield {"type": "meta", "resolution_source": "guardrail", "provider": "local_rule", "model": "guardrail:domain_lock", "assistant_response": domain_refusal}
+        yield {"type": "token", "text": domain_refusal}
+        yield {"type": "done", "model": "guardrail:domain_lock", "role": active_role}
         return
 
     # 3. Tier-0 FAQ Semantic Cache (strict role filter)
@@ -398,6 +455,13 @@ async def run_chat_pipeline(
         s = cfg.tools.social_media
         a = cfg.tools.app_links
         has_contact = bool(c.enabled and any([(c.phone or "").strip(), (c.email or "").strip(), (c.hours or "").strip(), (c.address or "").strip()]))
+        if has_contact and getattr(c, "exclude_keywords", None):
+            lowered_q = clean_query.lower()
+            for kw in c.exclude_keywords:
+                clean_kw = str(kw or "").strip().lower()
+                if clean_kw and re.search(rf"(?<![\w\u0900-\u097F]){re.escape(clean_kw)}(?![\w\u0900-\u097F])", lowered_q, re.UNICODE):
+                    has_contact = False
+                    break
         has_social = bool(s.enabled and any((v or "").strip() for v in s.links.values()))
         has_apps = bool(a.enabled and any((item.label or "").strip() and (item.url or "").strip() for item in a.items))
         enabled_tools = [
@@ -436,7 +500,9 @@ async def run_chat_pipeline(
         r = item.get("role", "user") if isinstance(item, dict) else getattr(item, "role", "user")
         c_txt = item.get("content", "") if isinstance(item, dict) else getattr(item, "content", "")
         if r in ("user", "assistant") and c_txt:
-            messages.append({"role": r, "content": str(c_txt)[:4000]})
+            sanitized_hist = sec.sanitize_text(str(c_txt))
+            if sanitized_hist:
+                messages.append({"role": r, "content": sanitized_hist[:4000]})
     messages.append({"role": "user", "content": clean_query})
 
     # 6. LLM Streaming Cascade

@@ -102,6 +102,7 @@ class ContactSupportToolConfig(BaseModel):
     email: str = ""
     hours: str = ""
     address: str = ""
+    exclude_keywords: List[str] = Field(default_factory=list)
 
 
 class SocialMediaToolConfig(BaseModel):
@@ -133,6 +134,15 @@ class GuardrailsConfig(BaseModel):
     max_history_turns: int = Field(default=4, ge=1, le=20)
     strict_domain_guard: bool = False
     blocked_topics: List[str] = Field(default_factory=list)
+    block_coding_requests: bool = True
+    block_entertainment: bool = True
+    block_off_topic_trivia: bool = True
+    off_topic_refusal_message: str = Field(
+        default="I can only help with questions related to this platform and its services.",
+        max_length=500,
+    )
+    rate_limit_per_minute: int = Field(default=20, ge=1, le=1000)
+    rate_limit_per_day: int = Field(default=200, ge=1, le=50000)
     max_daily_requests: int = Field(default=1000, ge=0, le=100000)
     max_daily_tokens: int = Field(default=250000, ge=0, le=50000000)
 

@@ -22,10 +22,11 @@ from app.services.workspace_manager import _get_bot_config_class
 
 router = APIRouter(prefix="/api/v1/public/widget/{bot_key}", tags=["Public Widget"])
 
-RATE_LIMIT_MAX_REQUESTS = 30
-RATE_LIMIT_WINDOW_SECONDS = 60.0
+RATE_LIMIT_MINUTE_SECONDS = 60.0
+RATE_LIMIT_DAY_SECONDS = 86400.0
 _rate_lock = threading.Lock()
-_rate_buckets: Dict[Tuple[str, str], Deque[float]] = defaultdict(deque)
+_rate_minute_buckets: Dict[Tuple[str, str], Deque[float]] = defaultdict(deque)
+_rate_day_buckets: Dict[Tuple[str, str], Deque[float]] = defaultdict(deque)
 
 
 class PublicWidgetChatRequest(BaseModel):
@@ -77,31 +78,51 @@ def _resolve_published_project(bot_key: str, request: Request, db: Session) -> P
     return project
 
 
-def _enforce_rate_limit(bot_key: str, request: Request) -> None:
-    real_ip = (request.headers.get("x-real-ip") or "").strip()
+def _enforce_rate_limit(
+    bot_key: str,
+    request: Request,
+    per_minute: int = 20,
+    per_day: int = 200,
+) -> None:
     forwarded_parts = [p.strip() for p in (request.headers.get("x-forwarded-for") or "").split(",") if p.strip()]
-    client_ip = real_ip or (forwarded_parts[-1] if forwarded_parts else "") or (request.client.host if request.client else "unknown")
+    real_ip = (request.headers.get("x-real-ip") or "").strip()
+    client_ip = (forwarded_parts[0] if forwarded_parts else "") or real_ip or (request.client.host if request.client else "unknown")
     bucket_key = (bot_key, client_ip)
     now = time.monotonic()
 
     with _rate_lock:
-        if len(_rate_buckets) > 2048:
-            stale_keys = [
-                k for k, q in _rate_buckets.items()
-                if not q or (now - q[-1]) > RATE_LIMIT_WINDOW_SECONDS
-            ]
-            for k in stale_keys:
-                _rate_buckets.pop(k, None)
+        for buckets, window in (
+            (_rate_minute_buckets, RATE_LIMIT_MINUTE_SECONDS),
+            (_rate_day_buckets, RATE_LIMIT_DAY_SECONDS),
+        ):
+            if len(buckets) > 2048:
+                stale_keys = [
+                    k for k, q in buckets.items()
+                    if not q or (now - q[-1]) > window
+                ]
+                for k in stale_keys:
+                    buckets.pop(k, None)
 
-        dq = _rate_buckets[bucket_key]
-        while dq and (now - dq[0]) > RATE_LIMIT_WINDOW_SECONDS:
-            dq.popleft()
-        if len(dq) >= RATE_LIMIT_MAX_REQUESTS:
+        dq_min = _rate_minute_buckets[bucket_key]
+        while dq_min and (now - dq_min[0]) > RATE_LIMIT_MINUTE_SECONDS:
+            dq_min.popleft()
+        if per_minute > 0 and len(dq_min) >= per_minute:
             raise HTTPException(
                 status_code=status.HTTP_429_TOO_MANY_REQUESTS,
-                detail="Rate limit exceeded. Please wait a moment before sending another message.",
+                detail="Rate limit exceeded (per-minute). Please wait a moment before sending another message.",
             )
-        dq.append(now)
+
+        dq_day = _rate_day_buckets[bucket_key]
+        while dq_day and (now - dq_day[0]) > RATE_LIMIT_DAY_SECONDS:
+            dq_day.popleft()
+        if per_day > 0 and len(dq_day) >= per_day:
+            raise HTTPException(
+                status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+                detail="Daily per-IP rate limit exceeded. Please try again tomorrow.",
+            )
+
+        dq_min.append(now)
+        dq_day.append(now)
 
 
 @router.get("/config")
@@ -138,10 +159,14 @@ async def public_widget_chat_stream(
     db: Session = Depends(get_db),
 ):
     project = _resolve_published_project(bot_key, request, db)
-    _enforce_rate_limit(bot_key, request)
-
     bot_cfg_cls = _get_bot_config_class()
     cfg = bot_cfg_cls.model_validate(project.config_json)
+    _enforce_rate_limit(
+        bot_key,
+        request,
+        per_minute=cfg.guardrails.rate_limit_per_minute,
+        per_day=cfg.guardrails.rate_limit_per_day,
+    )
     quota_err = await asyncio.to_thread(
         check_daily_quota,
         project.id,

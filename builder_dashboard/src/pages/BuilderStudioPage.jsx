@@ -11,6 +11,7 @@ import {
   FileText,
   Globe,
   Key,
+  Lock,
   Moon,
   Palette,
   Play,
@@ -133,6 +134,7 @@ export default function BuilderStudioPage({ projectId, onBack, theme = "light", 
   const [customModelMode, setCustomModelMode] = useState({});
   const [showAdvancedTuning, setShowAdvancedTuning] = useState(false);
   const [blockedTopicsText, setBlockedTopicsText] = useState("");
+  const [excludeKeywordsText, setExcludeKeywordsText] = useState("");
   const toastTimerRef = useRef(null);
 
   // Hosted Publish & Embed Modal state
@@ -173,6 +175,7 @@ export default function BuilderStudioPage({ projectId, onBack, theme = "light", 
         setProjectName(proj.name);
         setConfig(proj.config_json);
         setBlockedTopicsText(((proj.config_json?.guardrails?.blocked_topics) || []).join(", "));
+        setExcludeKeywordsText(((proj.config_json?.tools?.contact_support?.exclude_keywords) || []).join(", "));
         setConfiguredSecretKeys(proj.configured_secret_keys || []);
         setPublicBotKey(proj.public_bot_key || "");
         setIsPublished(proj.is_published !== false);
@@ -207,9 +210,31 @@ export default function BuilderStudioPage({ projectId, onBack, theme = "light", 
     setSaving(true);
     setError("");
     try {
+      const parsedExcluded = excludeKeywordsText
+        .split(",")
+        .map((s) => s.trim())
+        .filter(Boolean);
+      const parsedBlocked = blockedTopicsText
+        .split(",")
+        .map((s) => s.trim())
+        .filter(Boolean);
+      const nextConfig = {
+        ...config,
+        tools: {
+          ...(config?.tools || {}),
+          contact_support: {
+            ...(config?.tools?.contact_support || {}),
+            exclude_keywords: parsedExcluded,
+          },
+        },
+        guardrails: {
+          ...(config?.guardrails || {}),
+          blocked_topics: parsedBlocked,
+        },
+      };
       const payload = {
         name: projectName.trim() || "Chatbot",
-        config_json: config,
+        config_json: nextConfig,
       };
       const secretUpdates = {};
       for (const [k, v] of Object.entries(secretsInput)) {
@@ -1463,6 +1488,33 @@ export default function BuilderStudioPage({ projectId, onBack, theme = "light", 
                       </label>
                     ))}
                   </div>
+                  <label className="field-group" style={{ marginTop: 12 }}>
+                    <span>Skip helpline card if message mentions…</span>
+                    <input
+                      type="text"
+                      autoComplete="off"
+                      placeholder="dsp, pilot, dealer, farmer…"
+                      value={excludeKeywordsText}
+                      onChange={(e) => {
+                        setExcludeKeywordsText(e.target.value);
+                        setDirty(true);
+                      }}
+                      onBlur={() => {
+                        updateConfigSection("tools", {
+                          contact_support: {
+                            ...contact,
+                            exclude_keywords: excludeKeywordsText
+                              .split(",")
+                              .map((s) => s.trim())
+                              .filter(Boolean),
+                          },
+                        });
+                      }}
+                    />
+                    <span className="field-help">
+                      Comma-separated keywords. Operational queries mentioning these words skip the static helpline card and go to RAG/LLM.
+                    </span>
+                  </label>
                 </div>
 
                 <div className="section-card">
@@ -1759,6 +1811,54 @@ export default function BuilderStudioPage({ projectId, onBack, theme = "light", 
 
                   {showAdvancedTuning && (
                     <div style={{ marginTop: 14 }}>
+                      <div className="security-status-box">
+                        <div className="security-status-label">Always-On Platform Security</div>
+                        <div className="security-pill-bar">
+                          {["XSS Sanitization", "Prompt Injection Shield", "System Secrecy Guard"].map((item) => (
+                            <span key={item} className="security-pill">
+                              <Lock size={11} aria-hidden="true" />
+                              <span>{item}</span>
+                            </span>
+                          ))}
+                        </div>
+                      </div>
+
+                      <div className="security-toggles-box">
+                        <div className="security-status-label">Domain-Lock Guards</div>
+                        <div className="security-toggle-list">
+                          {[
+                            ["block_coding_requests", "Block coding requests"],
+                            ["block_entertainment", "Block jokes & entertainment"],
+                            ["block_off_topic_trivia", "Block off-topic trivia"],
+                          ].map(([key, label]) => (
+                            <label key={key} className="toggle-field">
+                              <input
+                                type="checkbox"
+                                checked={guardrails[key] !== false}
+                                onChange={(e) =>
+                                  updateConfigSection("guardrails", { [key]: e.target.checked })
+                                }
+                              />
+                              <span>{label}</span>
+                            </label>
+                          ))}
+                        </div>
+                        <label className="field-group" style={{ marginTop: 10 }}>
+                          <span>Off-Topic Refusal Message</span>
+                          <input
+                            type="text"
+                            autoComplete="off"
+                            placeholder="I can only help with questions related to this platform and its services…"
+                            value={guardrails.off_topic_refusal_message ?? "I can only help with questions related to this platform and its services."}
+                            onChange={(e) =>
+                              updateConfigSection("guardrails", {
+                                off_topic_refusal_message: e.target.value,
+                              })
+                            }
+                          />
+                        </label>
+                      </div>
+
                       <div className="form-grid-2">
                         <label className="field-group">
                           <span>Max Message Length</span>
@@ -1914,6 +2014,44 @@ export default function BuilderStudioPage({ projectId, onBack, theme = "light", 
                               if (raw === "" || Number.isNaN(Number(raw))) {
                                 updateConfigSection("guardrails", { max_daily_tokens: 250000 });
                               }
+                            }}
+                          />
+                        </label>
+                      </div>
+                      <div className="form-grid-2" style={{ marginTop: 12 }}>
+                        <label className="field-group">
+                          <span>Per-IP Rate Limit (Requests / min)</span>
+                          <input
+                            type="number"
+                            min={1}
+                            max={1000}
+                            value={guardrails.rate_limit_per_minute ?? 20}
+                            onChange={(e) =>
+                              updateConfigSection("guardrails", {
+                                rate_limit_per_minute: e.target.value === "" ? "" : Number(e.target.value),
+                              })
+                            }
+                            onBlur={() => {
+                              const n = Number(guardrails.rate_limit_per_minute);
+                              if (!n || n < 1) updateConfigSection("guardrails", { rate_limit_per_minute: 20 });
+                            }}
+                          />
+                        </label>
+                        <label className="field-group">
+                          <span>Per-IP Rate Limit (Requests / day)</span>
+                          <input
+                            type="number"
+                            min={1}
+                            max={50000}
+                            value={guardrails.rate_limit_per_day ?? 200}
+                            onChange={(e) =>
+                              updateConfigSection("guardrails", {
+                                rate_limit_per_day: e.target.value === "" ? "" : Number(e.target.value),
+                              })
+                            }
+                            onBlur={() => {
+                              const n = Number(guardrails.rate_limit_per_day);
+                              if (!n || n < 1) updateConfigSection("guardrails", { rate_limit_per_day: 200 });
                             }}
                           />
                         </label>
