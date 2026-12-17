@@ -1644,6 +1644,194 @@ export default function BuilderStudioPage({ projectId, onBack, theme = "light", 
                   ))}
                 </div>
 
+                <div className="section-card">
+                  <div className="section-row-head">
+                    <h3>Dynamic LLM Tool Calling</h3>
+                    <label className="toggle-field">
+                      <input
+                        type="checkbox"
+                        checked={tools.enable_llm_tool_calling !== false}
+                        onChange={(e) =>
+                          updateConfigSection("tools", { enable_llm_tool_calling: e.target.checked })
+                        }
+                      />
+                      <span>Enabled</span>
+                    </label>
+                  </div>
+                  <p className="field-help">
+                    Passes enabled tool schemas (contact, social, app links, pricing calculator) to the LLM mid-stream, with automatic fallback if the selected model does not support tool calling.
+                  </p>
+                </div>
+
+                <div className="section-card">
+                  <div className="section-row-head">
+                    <h3>Tiered Pricing Calculator</h3>
+                    <div className="btn-row">
+                      <label className="toggle-field">
+                        <input
+                          type="checkbox"
+                          checked={Boolean(config?.pricing_calculator?.enabled)}
+                          onChange={(e) =>
+                            updateConfigSection("pricing_calculator", { enabled: e.target.checked })
+                          }
+                        />
+                        <span>Enabled</span>
+                      </label>
+                      <button
+                        type="button"
+                        className="btn btn-ghost btn-sm"
+                        onClick={() => {
+                          const existing = config?.pricing_calculator?.tiers || [];
+                          const nextTiers = [
+                            ...existing,
+                            {
+                              id: `tier_${existing.length + 1}`,
+                              name: `Plan ${existing.length + 1}`,
+                              min_units: 1,
+                              max_units: null,
+                              monthly_usd: 0,
+                              yearly_usd: 0,
+                              monthly_inr: 0,
+                              yearly_inr: 0,
+                              per_unit_usd: 0,
+                              per_unit_inr: 0,
+                              is_custom: false,
+                              highlights: [],
+                            },
+                          ];
+                          updateConfigSection("pricing_calculator", { tiers: nextTiers });
+                        }}
+                      >
+                        <Plus size={13} aria-hidden="true" />
+                        <span>Add Tier</span>
+                      </button>
+                    </div>
+                  </div>
+                  <div className="form-grid-2" style={{ marginBottom: 12 }}>
+                    <label className="field-group">
+                      <span>Unit Label (Singular)</span>
+                      <input
+                        type="text"
+                        autoComplete="off"
+                        placeholder="seat…"
+                        value={config?.pricing_calculator?.unit_label ?? "seat"}
+                        onChange={(e) =>
+                          updateConfigSection("pricing_calculator", { unit_label: e.target.value })
+                        }
+                      />
+                    </label>
+                    <label className="field-group">
+                      <span>Unit Label (Plural)</span>
+                      <input
+                        type="text"
+                        autoComplete="off"
+                        placeholder="seats…"
+                        value={config?.pricing_calculator?.unit_label_plural ?? "seats"}
+                        onChange={(e) =>
+                          updateConfigSection("pricing_calculator", { unit_label_plural: e.target.value })
+                        }
+                      />
+                    </label>
+                  </div>
+
+                  {(config?.pricing_calculator?.tiers || []).map((tier, idx) => (
+                    <div key={tier.id || idx} className="subcard">
+                      <div className="form-grid-3">
+                        <label className="field-group">
+                          <span>Tier Name</span>
+                          <input
+                            type="text"
+                            autoComplete="off"
+                            value={tier.name || ""}
+                            onChange={(e) => {
+                              const tiers = [...(config?.pricing_calculator?.tiers || [])];
+                              tiers[idx] = { ...tiers[idx], name: e.target.value };
+                              updateConfigSection("pricing_calculator", { tiers });
+                            }}
+                          />
+                        </label>
+                        <label className="field-group">
+                          <span>Min Units</span>
+                          <input
+                            type="number"
+                            min={1}
+                            value={tier.min_units ?? 1}
+                            onChange={(e) => {
+                              const tiers = [...(config?.pricing_calculator?.tiers || [])];
+                              tiers[idx] = { ...tiers[idx], min_units: Math.max(1, Number(e.target.value) || 1) };
+                              updateConfigSection("pricing_calculator", { tiers });
+                            }}
+                          />
+                        </label>
+                        <label className="field-group">
+                          <span>Max Units (blank = ∞)</span>
+                          <input
+                            type="number"
+                            min={1}
+                            value={tier.max_units ?? ""}
+                            onChange={(e) => {
+                              const tiers = [...(config?.pricing_calculator?.tiers || [])];
+                              tiers[idx] = {
+                                ...tiers[idx],
+                                max_units: e.target.value === "" ? null : Math.max(1, Number(e.target.value) || 1),
+                              };
+                              updateConfigSection("pricing_calculator", { tiers });
+                            }}
+                          />
+                        </label>
+                      </div>
+                      <div className="form-grid-4" style={{ marginTop: 8 }}>
+                        {[
+                          ["monthly_usd", "Monthly USD"],
+                          ["yearly_usd", "Yearly USD"],
+                          ["monthly_inr", "Monthly INR"],
+                          ["yearly_inr", "Yearly INR"],
+                        ].map(([k, lbl]) => (
+                          <label key={k} className="field-group">
+                            <span>{lbl}</span>
+                            <input
+                              type="number"
+                              min={0}
+                              step="0.01"
+                              value={tier[k] ?? 0}
+                              onChange={(e) => {
+                                const tiers = [...(config?.pricing_calculator?.tiers || [])];
+                                tiers[idx] = { ...tiers[idx], [k]: Math.max(0, Number(e.target.value) || 0) };
+                                updateConfigSection("pricing_calculator", { tiers });
+                              }}
+                            />
+                          </label>
+                        ))}
+                      </div>
+                      <div className="subcard-footer" style={{ marginTop: 8 }}>
+                        <label className="toggle-field">
+                          <input
+                            type="checkbox"
+                            checked={Boolean(tier.is_custom)}
+                            onChange={(e) => {
+                              const tiers = [...(config?.pricing_calculator?.tiers || [])];
+                              tiers[idx] = { ...tiers[idx], is_custom: e.target.checked };
+                              updateConfigSection("pricing_calculator", { tiers });
+                            }}
+                          />
+                          <span>Custom Quote Tier</span>
+                        </label>
+                        <button
+                          type="button"
+                          className="btn btn-danger-ghost btn-sm"
+                          aria-label={`Remove tier ${tier.name || idx + 1}`}
+                          onClick={() => {
+                            const tiers = (config?.pricing_calculator?.tiers || []).filter((_, i) => i !== idx);
+                            updateConfigSection("pricing_calculator", { tiers });
+                          }}
+                        >
+                          <Trash2 size={13} aria-hidden="true" />
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+
                 <div className="test-preview-bar">
                   <span>Verify rendered Contact, Social, and App Link cards</span>
                   <button

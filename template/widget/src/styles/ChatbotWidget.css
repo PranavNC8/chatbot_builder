@@ -959,7 +959,7 @@
 
 /* APP DOWNLOAD CARD */
 .bm-app-card {
-  background: #F8FAFC;
+  background: var(--cb-surface);
   border: 1px solid #CBD5E1;
   border-radius: 14px;
   padding: 12px 14px;
@@ -986,7 +986,8 @@
   width: 36px;
   height: 36px;
   border-radius: 9px;
-  background: #FFFFFF;
+  background: var(--cb-bg);
+  color: var(--cb-primary);
   border: 1px solid #CBD5E1;
   display: flex;
   align-items: center;
@@ -998,24 +999,24 @@
 .bm-app-name-text {
   font-size: 13.5px;
   font-weight: 700;
-  color: #0F172A;
+  color: var(--cb-text);
   line-height: 1.25;
 }
 
 .bm-app-rating-text {
   font-size: 11px;
-  color: #475569;
+  color: color-mix(in srgb, var(--cb-text) 65%, transparent);
   margin-top: 2px;
 }
 
 .bm-app-verified-tag {
   font-size: 10px;
   font-weight: 700;
-  background: #DCFCE7;
-  color: #15803D;
+  background: color-mix(in srgb, var(--cb-accent) 16%, var(--cb-bg));
+  color: color-mix(in srgb, var(--cb-accent) 75%, #000000);
   padding: 3px 8px;
   border-radius: 6px;
-  border: 1px solid #BBF7D0;
+  border: 1px solid color-mix(in srgb, var(--cb-accent) 35%, transparent);
   white-space: nowrap;
 }
 
@@ -1023,6 +1024,25 @@
   display: flex;
   flex-direction: column;
   gap: 7px;
+}
+
+.bm-app-action-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.bm-app-platform-pill {
+  font-size: 10px;
+  font-weight: 600;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.18);
+}
+
+.bm-webportal-btn .bm-app-platform-pill {
+  background: color-mix(in srgb, var(--cb-primary) 10%, var(--cb-surface));
+  color: var(--cb-primary);
 }
 
 .bm-playstore-btn {

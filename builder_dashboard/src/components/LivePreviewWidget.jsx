@@ -168,27 +168,37 @@ function PreviewToolCards({ tools = [], toolsConfig = {}, companyName = "" }) {
 
       {toolSet.has("get_app_links") &&
         (hasAppsData ? (
-          <div className="pv-tool-card">
-            <div className="pv-tool-head pv-tool-head-divider">
-              <span className="pv-tool-head-emoji">
-                <Smartphone size={15} />
-              </span>
-              <span className="pv-tool-title">{brandTitle} Apps & Portals</span>
+          <div className="pv-app-card">
+            <div className="pv-app-header-row">
+              <div className="pv-app-title-group">
+                <div className="pv-app-icon-squircle">
+                  <Smartphone size={17} aria-hidden="true" />
+                </div>
+                <div>
+                  <div className="pv-app-name-text">{brandTitle} Apps &amp; Portals</div>
+                  <div className="pv-app-rating-text">Verified Official Links</div>
+                </div>
+              </div>
+              <span className="pv-app-verified-tag">Official</span>
             </div>
-            <div className="pv-tool-grid">
+            <div className="pv-app-actions">
               {activeApps.map((item, idx) => {
                 const safeHref = safeExternalUrl(item.url);
                 if (!safeHref) return null;
+                const pLabel = { android: "Android", ios: "iOS", web: "Web Portal", other: "Link" }[item.platform] || "Link";
                 return (
                   <a
                     key={idx}
                     href={safeHref}
                     target="_blank"
                     rel="noreferrer"
-                    className="pv-social-btn social-website"
+                    className={idx === 0 ? "pv-app-primary-btn" : "pv-app-secondary-btn"}
                   >
-                    <ExternalLink size={12} />
                     <span>{item.label}</span>
+                    <span className="pv-app-action-meta">
+                      <span className="pv-app-platform-pill">{pLabel}</span>
+                      <ExternalLink size={11} aria-hidden="true" />
+                    </span>
                   </a>
                 );
               })}

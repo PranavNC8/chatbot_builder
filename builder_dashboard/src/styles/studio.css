@@ -3332,3 +3332,113 @@ textarea:focus-visible {
   flex-direction: column;
   gap: 8px;
 }
+
+/* Sprint B: Rich App Download Card in LivePreviewWidget */
+.pv-app-card {
+  background: var(--cb-surface);
+  border: 1px solid #cbd5e1;
+  border-radius: 12px;
+  padding: 11px 12px;
+  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.04);
+}
+
+.pv-app-header-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 9px;
+}
+
+.pv-app-title-group {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+
+.pv-app-icon-squircle {
+  width: 34px;
+  height: 34px;
+  border-radius: 9px;
+  background: var(--cb-bg);
+  color: var(--cb-primary);
+  border: 1px solid #cbd5e1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.pv-app-name-text {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--cb-text);
+  line-height: 1.25;
+}
+
+.pv-app-rating-text {
+  font-size: 10.5px;
+  color: color-mix(in srgb, var(--cb-text) 65%, transparent);
+  margin-top: 1px;
+}
+
+.pv-app-verified-tag {
+  font-size: 10px;
+  font-weight: 700;
+  background: color-mix(in srgb, var(--cb-accent) 16%, var(--cb-bg));
+  color: color-mix(in srgb, var(--cb-accent) 75%, #000000);
+  padding: 2px 7px;
+  border-radius: 6px;
+  border: 1px solid color-mix(in srgb, var(--cb-accent) 35%, transparent);
+  white-space: nowrap;
+}
+
+.pv-app-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.pv-app-primary-btn,
+.pv-app-secondary-btn {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 10px;
+  border-radius: 8px;
+  font-size: 11.5px;
+  font-weight: 600;
+  text-decoration: none;
+  transition: opacity 0.15s ease;
+}
+
+.pv-app-primary-btn {
+  background: var(--cb-primary);
+  color: #ffffff;
+}
+
+.pv-app-secondary-btn {
+  background: var(--cb-bg);
+  color: var(--cb-text);
+  border: 1px solid #cbd5e1;
+}
+
+.pv-app-action-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.pv-app-platform-pill {
+  font-size: 9.5px;
+  font-weight: 600;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.2);
+}
+
+.pv-app-secondary-btn .pv-app-platform-pill {
+  background: color-mix(in srgb, var(--cb-primary) 10%, var(--cb-surface));
+  color: var(--cb-primary);
+}

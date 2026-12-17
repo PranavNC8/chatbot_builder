@@ -294,6 +294,153 @@ def _build_system_prompt(cfg: Any, role_id: str, context_chunks: str, language: 
     return "\n\n".join(sections)
 
 
+def _build_active_tool_schemas(cfg: Any) -> List[Dict[str, Any]]:
+    schemas: List[Dict[str, Any]] = []
+    if cfg.tools.contact_support.enabled:
+        schemas.append({
+            "type": "function",
+            "function": {
+                "name": "contact_support",
+                "description": "Retrieve official helpline phone numbers, email, address, and working hours.",
+                "parameters": {
+                    "type": "object",
+                    "properties": {"category": {"type": "string", "default": "general"}},
+                    "required": [],
+                },
+            },
+        })
+    if cfg.tools.social_media.enabled and any((v or "").strip() for v in cfg.tools.social_media.links.values()):
+        schemas.append({
+            "type": "function",
+            "function": {
+                "name": "get_social_media",
+                "description": "Retrieve official social media channels and website links.",
+                "parameters": {
+                    "type": "object",
+                    "properties": {"platform": {"type": "string", "default": "all"}},
+                    "required": [],
+                },
+            },
+        })
+    if cfg.tools.app_links.enabled and cfg.tools.app_links.items:
+        schemas.append({
+            "type": "function",
+            "function": {
+                "name": "get_app_links",
+                "description": "Retrieve official mobile app download links and web portal URLs.",
+                "parameters": {
+                    "type": "object",
+                    "properties": {"role": {"type": "string", "default": "all"}},
+                    "required": [],
+                },
+            },
+        })
+    pc = getattr(cfg, "pricing_calculator", None)
+    if pc and pc.enabled and pc.tiers:
+        schemas.append({
+            "type": "function",
+            "function": {
+                "name": pc.tool_name,
+                "description": pc.tool_description,
+                "parameters": {
+                    "type": "object",
+                    "properties": {
+                        "quantity": {
+                            "type": "integer",
+                            "description": f"Number of {pc.unit_label_plural} requested (minimum 1).",
+                            "minimum": 1,
+                        },
+                        "billing_cycle": {
+                            "type": "string",
+                            "enum": ["monthly", "yearly"],
+                            "default": "yearly",
+                        },
+                        "currency": {
+                            "type": "string",
+                            "enum": pc.currencies or ["USD", "INR"],
+                            "default": (pc.currencies[0] if pc.currencies else "USD"),
+                        },
+                    },
+                    "required": ["quantity"],
+                },
+            },
+        })
+    return schemas
+
+
+def _execute_config_tool(cfg: Any, tool_name: str, arguments: Dict[str, Any]) -> Dict[str, Any]:
+    if tool_name == "contact_support":
+        c = cfg.tools.contact_support
+        return {
+            "status": "success",
+            "company": cfg.identity.company_name,
+            "phone": c.phone,
+            "email": c.email,
+            "hours": c.hours,
+            "address": c.address,
+        }
+    if tool_name == "get_social_media":
+        links = {k: v.strip() for k, v in cfg.tools.social_media.links.items() if (v or "").strip()}
+        return {"status": "success", "social_links": links}
+    if tool_name == "get_app_links":
+        items = [i.model_dump() for i in cfg.tools.app_links.items]
+        return {"status": "success", "items": items}
+
+    pc = getattr(cfg, "pricing_calculator", None)
+    if pc and pc.enabled and tool_name == pc.tool_name and pc.tiers:
+        try:
+            qty = max(1, int(arguments.get("quantity", 1)))
+        except (TypeError, ValueError):
+            qty = 1
+        cycle = str(arguments.get("billing_cycle") or "yearly").strip().lower()
+        if cycle not in ("monthly", "yearly"):
+            cycle = "yearly"
+        currency = str(arguments.get("currency") or (pc.currencies[0] if pc.currencies else "USD")).strip().upper()
+        if pc.currencies and currency not in pc.currencies:
+            currency = pc.currencies[0]
+
+        sorted_tiers = sorted(pc.tiers, key=lambda t: t.min_units)
+        matched = sorted_tiers[-1]
+        for tier in sorted_tiers:
+            if qty >= tier.min_units and (tier.max_units is None or qty <= tier.max_units):
+                matched = tier
+                break
+
+        unit_word = pc.unit_label if qty == 1 else pc.unit_label_plural
+        if matched.is_custom:
+            return {
+                "status": "custom_quote",
+                "tier": matched.name,
+                "quantity": qty,
+                "unit_label": unit_word,
+                "highlights": matched.highlights,
+                "message": f"{matched.name} requires a custom quote for {qty} {unit_word}. Contact support/sales.",
+            }
+
+        is_inr = currency == "INR"
+        base_price = (
+            (matched.yearly_inr if cycle == "yearly" else matched.monthly_inr)
+            if is_inr
+            else (matched.yearly_usd if cycle == "yearly" else matched.monthly_usd)
+        )
+        per_unit = matched.per_unit_inr if is_inr else matched.per_unit_usd
+        total = round(base_price + (per_unit * qty), 2)
+        return {
+            "status": "success",
+            "tier": matched.name,
+            "quantity": qty,
+            "unit_label": unit_word,
+            "billing_cycle": cycle,
+            "currency": currency,
+            "base_price": base_price,
+            "per_unit_price": per_unit,
+            "total_price": total,
+            "highlights": matched.highlights,
+        }
+
+    return {"status": "error", "message": f"Unknown or disabled tool '{tool_name}'."}
+
+
 def _format_llm_error(provider: str, model: str, exc: Exception, secrets: Dict[str, str]) -> str:
     raw = str(getattr(exc, "message", None) or exc or type(exc).__name__)
     clean = " ".join(raw.split())
@@ -562,6 +709,8 @@ async def run_chat_pipeline(
             yield {"type": "done", "model": "fallback", "role": active_role}
         return
 
+    active_tools = _build_active_tool_schemas(cfg) if cfg.tools.enable_llm_tool_calling else []
+
     error_details: List[str] = []
     for idx, ep in enumerate(endpoints):
         yielded_tokens = False
@@ -577,19 +726,100 @@ async def run_chat_pipeline(
                 client_kwargs["default_headers"] = {"anthropic-version": "2023-06-01"}
 
             async with AsyncOpenAI(**client_kwargs) as client:
-                stream = await client.chat.completions.create(
-                    model=ep["model"],
-                    messages=messages,
-                    stream=True,
-                    temperature=cfg.llm_routing.temperature,
-                    max_tokens=1500,
-                )
+                create_kwargs: Dict[str, Any] = {
+                    "model": ep["model"],
+                    "messages": messages,
+                    "stream": True,
+                    "temperature": cfg.llm_routing.temperature,
+                    "max_tokens": 1500,
+                }
+                if active_tools:
+                    create_kwargs["tools"] = active_tools
+                    create_kwargs["tool_choice"] = "auto"
+
+                try:
+                    stream = await client.chat.completions.create(**create_kwargs)
+                except Exception as tool_exc:
+                    if active_tools and any(k in str(tool_exc).lower() for k in ("tool", "function", "unsupported")):
+                        logger.warning("Endpoint %s:%s rejected tools (%s); falling back without tools.", ep["provider"], ep["model"], tool_exc)
+                        create_kwargs.pop("tools", None)
+                        create_kwargs.pop("tool_choice", None)
+                        stream = await client.chat.completions.create(**create_kwargs)
+                    else:
+                        raise
+
+                tool_calls_acc: Dict[int, Dict[str, str]] = {}
                 async for chunk in stream:
-                    if chunk.choices and chunk.choices[0].delta and chunk.choices[0].delta.content:
+                    if not chunk.choices:
+                        continue
+                    delta = chunk.choices[0].delta
+                    if delta and delta.content:
                         yielded_tokens = True
-                        tok = chunk.choices[0].delta.content
+                        tok = delta.content
                         collected_chunks.append(tok)
                         yield {"type": "token", "text": tok}
+                    if delta and getattr(delta, "tool_calls", None):
+                        for tc in delta.tool_calls:
+                            tc_idx = getattr(tc, "index", 0) or 0
+                            entry = tool_calls_acc.setdefault(
+                                tc_idx,
+                                {"id": getattr(tc, "id", None) or f"call_{tc_idx}", "name": "", "arguments": ""},
+                            )
+                            if getattr(tc, "id", None):
+                                entry["id"] = tc.id
+                            fn = getattr(tc, "function", None)
+                            if fn:
+                                if getattr(fn, "name", None):
+                                    entry["name"] += fn.name
+                                if getattr(fn, "arguments", None):
+                                    entry["arguments"] += fn.arguments
+
+                if tool_calls_acc:
+                    assistant_tcs = [
+                        {
+                            "id": entry["id"],
+                            "type": "function",
+                            "function": {"name": entry["name"], "arguments": entry["arguments"] or "{}"},
+                        }
+                        for _, entry in sorted(tool_calls_acc.items())
+                        if entry["name"]
+                    ]
+                    if assistant_tcs:
+                        followup_msgs: List[Dict[str, Any]] = [
+                            *messages,
+                            {"role": "assistant", "content": "".join(collected_chunks) or None, "tool_calls": assistant_tcs},
+                        ]
+                        card_tools: List[str] = []
+                        for tc_item in assistant_tcs:
+                            t_name = tc_item["function"]["name"]
+                            try:
+                                t_args = json.loads(tc_item["function"]["arguments"])
+                            except Exception:
+                                t_args = {}
+                            t_result = _execute_config_tool(cfg, t_name, t_args if isinstance(t_args, dict) else {})
+                            if t_name in ("contact_support", "get_social_media", "get_app_links"):
+                                card_tools.append(t_name)
+                            followup_msgs.append({
+                                "role": "tool",
+                                "tool_call_id": tc_item["id"],
+                                "content": json.dumps(t_result, ensure_ascii=False),
+                            })
+                        if card_tools:
+                            yield {"type": "tool_card", "tools": list(dict.fromkeys(card_tools))}
+
+                        followup_stream = await client.chat.completions.create(
+                            model=ep["model"],
+                            messages=followup_msgs,
+                            stream=True,
+                            temperature=cfg.llm_routing.temperature,
+                            max_tokens=1500,
+                        )
+                        async for chunk2 in followup_stream:
+                            if chunk2.choices and chunk2.choices[0].delta and chunk2.choices[0].delta.content:
+                                yielded_tokens = True
+                                tok2 = chunk2.choices[0].delta.content
+                                collected_chunks.append(tok2)
+                                yield {"type": "token", "text": tok2}
 
             if not yielded_tokens:
                 error_details.append(

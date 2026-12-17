@@ -87,6 +87,23 @@ const GlobeIcon = ({ size = 13 }) => (
   </svg>
 );
 
+const SmartphoneIcon = ({ size = 18 }) => (
+  <svg
+    width={size}
+    height={size}
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth="2"
+    strokeLinecap="round"
+    strokeLinejoin="round"
+    aria-hidden="true"
+  >
+    <rect x="5" y="2" width="14" height="20" rx="2" ry="2" />
+    <line x1="12" y1="18" x2="12.01" y2="18" />
+  </svg>
+);
+
 /**
  * AppDownloadCard
  * Renders official app and portal links dynamically from config/tool payload.
@@ -102,7 +119,9 @@ export const AppDownloadCard = ({ items = [], companyName = "" }) => {
     <div className="bm-app-card">
       <div className="bm-app-header-row">
         <div className="bm-app-title-group">
-          <div className="bm-app-icon-squircle">📱</div>
+          <div className="bm-app-icon-squircle">
+            <SmartphoneIcon size={18} />
+          </div>
           <div>
             <div className="bm-app-name-text">
               {companyName ? `${companyName} Apps & Portals` : "Official Apps & Portals"}
@@ -122,13 +141,13 @@ export const AppDownloadCard = ({ items = [], companyName = "" }) => {
             rel="noopener noreferrer"
             className={idx === 0 ? "bm-playstore-btn" : "bm-webportal-btn"}
           >
-            <span>
-              {item.label}
-              {item.platform && PLATFORM_LABELS[item.platform]
-                ? ` (${PLATFORM_LABELS[item.platform]})`
-                : ""}
+            <span>{item.label}</span>
+            <span className="bm-app-action-meta">
+              {item.platform && PLATFORM_LABELS[item.platform] && (
+                <span className="bm-app-platform-pill">{PLATFORM_LABELS[item.platform]}</span>
+              )}
+              <ExternalLinkIcon size={11} />
             </span>
-            <ExternalLinkIcon size={11} />
           </a>
         ))}
       </div>

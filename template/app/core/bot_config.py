@@ -122,11 +122,40 @@ class AppLinksToolConfig(BaseModel):
 
 
 class ToolsConfig(BaseModel):
+    enable_llm_tool_calling: bool = True
     contact_support: ContactSupportToolConfig = Field(
         default_factory=ContactSupportToolConfig
     )
     social_media: SocialMediaToolConfig = Field(default_factory=SocialMediaToolConfig)
     app_links: AppLinksToolConfig = Field(default_factory=AppLinksToolConfig)
+
+
+class PricingTierConfig(BaseModel):
+    id: str = Field(..., min_length=1, max_length=40)
+    name: str = Field(..., min_length=1, max_length=80)
+    min_units: int = Field(default=1, ge=1)
+    max_units: Optional[int] = Field(default=None, ge=1)
+    monthly_usd: float = Field(default=0.0, ge=0.0)
+    yearly_usd: float = Field(default=0.0, ge=0.0)
+    monthly_inr: float = Field(default=0.0, ge=0.0)
+    yearly_inr: float = Field(default=0.0, ge=0.0)
+    per_unit_usd: float = Field(default=0.0, ge=0.0)
+    per_unit_inr: float = Field(default=0.0, ge=0.0)
+    is_custom: bool = False
+    highlights: List[str] = Field(default_factory=list)
+
+
+class PricingCalculatorConfig(BaseModel):
+    enabled: bool = False
+    tool_name: str = Field(default="calculate_subscription_pricing", min_length=2, max_length=64)
+    tool_description: str = Field(
+        default="Calculate exact subscription pricing and recommended plan for a given quantity.",
+        max_length=300,
+    )
+    unit_label: str = Field(default="seat", min_length=1, max_length=40)
+    unit_label_plural: str = Field(default="seats", min_length=1, max_length=40)
+    currencies: List[str] = Field(default_factory=lambda: ["USD", "INR"])
+    tiers: List[PricingTierConfig] = Field(default_factory=list)
 
 
 class GuardrailsConfig(BaseModel):
@@ -202,6 +231,7 @@ class BotConfig(BaseModel):
     )
     ui: UIConfig = Field(default_factory=UIConfig)
     tools: ToolsConfig = Field(default_factory=ToolsConfig)
+    pricing_calculator: PricingCalculatorConfig = Field(default_factory=PricingCalculatorConfig)
     guardrails: GuardrailsConfig = Field(default_factory=GuardrailsConfig)
     rag: RAGConfig = Field(default_factory=RAGConfig)
     llm_routing: LLMRoutingConfig = Field(default_factory=LLMRoutingConfig)

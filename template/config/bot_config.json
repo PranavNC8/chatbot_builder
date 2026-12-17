@@ -49,6 +49,7 @@
         "border_radius_px": 16
     },
     "tools": {
+        "enable_llm_tool_calling": true,
         "contact_support": {
             "enabled": true,
             "phone": "+91 00000 00000",
@@ -71,6 +72,30 @@
             "enabled": false,
             "items": []
         }
+    },
+    "pricing_calculator": {
+        "enabled": false,
+        "tool_name": "calculate_subscription_pricing",
+        "tool_description": "Calculate exact subscription pricing and recommended plan for a given quantity.",
+        "unit_label": "seat",
+        "unit_label_plural": "seats",
+        "currencies": ["USD", "INR"],
+        "tiers": [
+            {
+                "id": "free",
+                "name": "Individual Free",
+                "min_units": 1,
+                "max_units": 1,
+                "monthly_usd": 0,
+                "yearly_usd": 0,
+                "monthly_inr": 0,
+                "yearly_inr": 0,
+                "per_unit_usd": 0,
+                "per_unit_inr": 0,
+                "is_custom": false,
+                "highlights": ["Basic features"]
+            }
+        ]
     },
     "guardrails": {
         "max_message_length": 400,
