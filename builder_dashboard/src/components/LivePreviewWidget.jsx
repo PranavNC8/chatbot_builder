@@ -784,6 +784,15 @@ export default function LivePreviewWidget({
   const launcherIcon = ui.launcher_icon || "chat";
   const showBotAvatar = ui.show_bot_avatar !== false;
   const resolvedLauncherLabel = (ui.launcher_label || ui.launcher_text || identity.bot_name || "Ask Support AI").trim();
+  const logoShapeRadius =
+    ui.logo_shape === "square" ? "2px" : ui.logo_shape === "rounded_square" ? "8px" : "999px";
+  const toolShadows = {
+    none: "none",
+    sm: "0 2px 8px rgba(15, 23, 42, 0.08)",
+    md: "0 8px 20px rgba(15, 23, 42, 0.14)",
+  };
+  const inputStyle = ui.input_style || "outlined";
+  const sendShape = ui.send_button_shape || "rounded_square";
 
   const cssVars = {
     "--cb-primary": ui.primary_color || "#1D4ED8",
@@ -798,6 +807,37 @@ export default function LivePreviewWidget({
     "--cb-bubble-radius": `${ui.bubble_radius ?? 14}px`,
     "--cb-font-family": FONT_STACKS[ui.font_family] || FONT_STACKS.inter,
     "--cb-font-size": `${ui.font_size || "14"}px`,
+    "--cb-logo-fit": ui.logo_fit || "cover",
+    "--cb-logo-pos": ui.logo_position || "center",
+    "--cb-logo-radius": logoShapeRadius,
+    "--cb-logo-bg": ui.logo_bg || "transparent",
+    "--cb-card-radius": `${ui.card_radius ?? 12}px`,
+    "--cb-card-border-w": `${ui.card_border_style === "none" ? 0 : (ui.card_border_width ?? 1)}px`,
+    "--cb-card-border-style": ui.card_border_style || "solid",
+    "--cb-card-border-color": ui.card_border_color || "color-mix(in srgb, var(--cb-text) 14%, transparent)",
+    "--cb-tool-bg": ui.tool_card_bg || ui.surface_color || "#F8FAFC",
+    "--cb-tool-text": ui.tool_card_text || ui.text_color || "#0F172A",
+    "--cb-tool-muted": ui.tool_card_muted_text || "color-mix(in srgb, var(--cb-text) 65%, transparent)",
+    "--cb-tool-border-color": ui.tool_card_border_color || "color-mix(in srgb, var(--cb-text) 16%, transparent)",
+    "--cb-tool-border-w": `${ui.tool_card_border_width ?? 1}px`,
+    "--cb-tool-radius": `${ui.tool_card_radius ?? 12}px`,
+    "--cb-tool-accent": ui.tool_card_accent || ui.primary_color || "#1D4ED8",
+    "--cb-tool-btn-text": ui.tool_card_button_text || "#FFFFFF",
+    "--cb-tool-shadow": toolShadows[ui.tool_card_shadow] || "none",
+    "--cb-input-bg": ui.input_bg || ui.bg_color || ui.background_color || "#FFFFFF",
+    "--cb-input-text": ui.input_text || ui.text_color || "#0F172A",
+    "--cb-input-placeholder": ui.input_placeholder_color || "color-mix(in srgb, var(--cb-text) 48%, transparent)",
+    "--cb-input-border-w": `${ui.input_border_width ?? 1}px`,
+    "--cb-input-border-color": ui.input_border_color || "color-mix(in srgb, var(--cb-text) 18%, transparent)",
+    "--cb-input-focus-color": ui.input_focus_color || ui.primary_color || "#1D4ED8",
+    "--cb-input-radius": `${ui.input_radius ?? 14}px`,
+    "--cb-input-container-bg": ui.input_container_bg || ui.surface_color || "#F8FAFC",
+    "--cb-input-container-border-top":
+      ui.input_container_border_top === false
+        ? "none"
+        : "1px solid color-mix(in srgb, var(--cb-text) 10%, transparent)",
+    "--cb-send-bg": ui.send_button_bg || ui.primary_color || "#1D4ED8",
+    "--cb-send-icon": ui.send_button_icon_color || "#FFFFFF",
     "--cb-width": `${ui.window_width_px || 380}px`,
     "--cb-height": `${ui.window_height_px || 580}px`,
     "--cb-radius": `${ui.border_radius_px ?? 16}px`,
@@ -830,7 +870,7 @@ export default function LivePreviewWidget({
 
   return (
     <div
-      className={`pv-widget-anchor ${isLeft ? "pv-left" : "pv-right"} pv-bubble-${bubbleStyle}`}
+      className={`pv-widget-anchor ${isLeft ? "pv-left" : "pv-right"} pv-bubble-${bubbleStyle} pv-input-${inputStyle} pv-send-${sendShape}`}
       style={cssVars}
     >
       {isOpen && (

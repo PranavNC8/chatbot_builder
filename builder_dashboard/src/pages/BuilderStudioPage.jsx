@@ -947,6 +947,54 @@ export default function BuilderStudioPage({ projectId, onBack, theme = "light", 
                       </button>
                     )}
                   </div>
+                  <div className="form-grid-2" style={{ marginTop: "12px" }}>
+                    <label className="field-group">
+                      <span>Logo Fit</span>
+                      <select
+                        value={ui.logo_fit || "cover"}
+                        onChange={(e) => updateConfigSection("ui", { logo_fit: e.target.value })}
+                      >
+                        <option value="cover">Cover (Full-Bleed)</option>
+                        <option value="contain">Contain (Fit Inside)</option>
+                        <option value="fill">Stretch Fill</option>
+                      </select>
+                    </label>
+                    <label className="field-group">
+                      <span>Logo Position</span>
+                      <select
+                        value={ui.logo_position || "center"}
+                        onChange={(e) => updateConfigSection("ui", { logo_position: e.target.value })}
+                      >
+                        <option value="center">Center</option>
+                        <option value="top">Top</option>
+                        <option value="bottom">Bottom</option>
+                        <option value="left">Left</option>
+                        <option value="right">Right</option>
+                      </select>
+                    </label>
+                    <label className="field-group">
+                      <span>Logo Shape</span>
+                      <select
+                        value={ui.logo_shape || "circle"}
+                        onChange={(e) => updateConfigSection("ui", { logo_shape: e.target.value })}
+                      >
+                        <option value="circle">Circle</option>
+                        <option value="rounded_square">Rounded Square</option>
+                        <option value="square">Square</option>
+                      </select>
+                    </label>
+                    <label className="field-group">
+                      <span>Logo Background</span>
+                      <input
+                        type="text"
+                        autoComplete="off"
+                        spellCheck={false}
+                        placeholder="transparent or #FFFFFF…"
+                        value={ui.logo_bg ?? "transparent"}
+                        onChange={(e) => updateConfigSection("ui", { logo_bg: e.target.value })}
+                      />
+                    </label>
+                  </div>
                 </div>
 
                 <div className="section-card">
@@ -1062,6 +1110,252 @@ export default function BuilderStudioPage({ projectId, onBack, theme = "light", 
                         <option value="16">16px (Large)</option>
                       </select>
                     </label>
+                  </div>
+                </div>
+
+                <div className="section-card">
+                  <h3>Cards &amp; Tool Cards</h3>
+                  <p className="field-help">
+                    Customize FAQ/Role cards and Official Support, Social, and App Download tool cards.
+                  </p>
+                  <div className="form-grid-2">
+                    <label className="slider-field">
+                      <div className="slider-label-row">
+                        <span>Card Radius</span>
+                        <code>{ui.card_radius ?? 12}px</code>
+                      </div>
+                      <input
+                        type="range"
+                        min={0}
+                        max={28}
+                        step={1}
+                        value={ui.card_radius ?? 12}
+                        onChange={(e) => updateConfigSection("ui", { card_radius: Number(e.target.value) })}
+                      />
+                    </label>
+                    <label className="field-group">
+                      <span>Card Border Style</span>
+                      <select
+                        value={ui.card_border_style || "solid"}
+                        onChange={(e) => updateConfigSection("ui", { card_border_style: e.target.value })}
+                      >
+                        <option value="solid">Solid</option>
+                        <option value="dashed">Dashed</option>
+                        <option value="none">None</option>
+                      </select>
+                    </label>
+                    <label className="slider-field">
+                      <div className="slider-label-row">
+                        <span>Card Border Width</span>
+                        <code>{ui.card_border_width ?? 1}px</code>
+                      </div>
+                      <input
+                        type="range"
+                        min={0}
+                        max={4}
+                        step={1}
+                        value={ui.card_border_width ?? 1}
+                        onChange={(e) =>
+                          updateConfigSection("ui", { card_border_width: Number(e.target.value) })
+                        }
+                      />
+                    </label>
+                    <label className="slider-field">
+                      <div className="slider-label-row">
+                        <span>Tool Card Radius</span>
+                        <code>{ui.tool_card_radius ?? 12}px</code>
+                      </div>
+                      <input
+                        type="range"
+                        min={0}
+                        max={28}
+                        step={1}
+                        value={ui.tool_card_radius ?? 12}
+                        onChange={(e) =>
+                          updateConfigSection("ui", { tool_card_radius: Number(e.target.value) })
+                        }
+                      />
+                    </label>
+                    <label className="slider-field">
+                      <div className="slider-label-row">
+                        <span>Tool Card Border Width</span>
+                        <code>{ui.tool_card_border_width ?? 1}px</code>
+                      </div>
+                      <input
+                        type="range"
+                        min={0}
+                        max={4}
+                        step={1}
+                        value={ui.tool_card_border_width ?? 1}
+                        onChange={(e) =>
+                          updateConfigSection("ui", { tool_card_border_width: Number(e.target.value) })
+                        }
+                      />
+                    </label>
+                    <label className="field-group">
+                      <span>Tool Card Shadow</span>
+                      <select
+                        value={ui.tool_card_shadow || "none"}
+                        onChange={(e) => updateConfigSection("ui", { tool_card_shadow: e.target.value })}
+                      >
+                        <option value="none">None</option>
+                        <option value="sm">Subtle (sm)</option>
+                        <option value="md">Elevated (md)</option>
+                      </select>
+                    </label>
+                  </div>
+
+                  <div className="color-grid" style={{ marginTop: "12px" }}>
+                    {[
+                      ["card_border_color", "Card Border", "#E2E8F0"],
+                      ["tool_card_bg", "Tool Card Bg", ui.surface_color || "#F8FAFC"],
+                      ["tool_card_text", "Tool Card Text", ui.text_color || "#0F172A"],
+                      ["tool_card_muted_text", "Tool Muted Text", "#64748B"],
+                      ["tool_card_border_color", "Tool Card Border", "#CBD5E1"],
+                      ["tool_card_accent", "Tool Card Accent", ui.primary_color || "#1D4ED8"],
+                      ["tool_card_button_text", "Tool Button Text", "#FFFFFF"],
+                    ].map(([fieldKey, label, fallbackHex]) => (
+                      <label key={fieldKey} className="color-field">
+                        <span>{label}</span>
+                        <div className="color-input-row">
+                          <input
+                            type="color"
+                            aria-label={`${label} color picker`}
+                            value={ui[fieldKey] || fallbackHex}
+                            onChange={(e) => updateConfigSection("ui", { [fieldKey]: e.target.value })}
+                          />
+                          <input
+                            type="text"
+                            aria-label={`${label} hex value`}
+                            autoComplete="off"
+                            spellCheck={false}
+                            placeholder="Inherit…"
+                            value={ui[fieldKey] || ""}
+                            onChange={(e) => updateConfigSection("ui", { [fieldKey]: e.target.value })}
+                          />
+                          {ui[fieldKey] && (
+                            <button
+                              type="button"
+                              className="btn btn-ghost btn-sm"
+                              onClick={() => updateConfigSection("ui", { [fieldKey]: "" })}
+                            >
+                              Reset
+                            </button>
+                          )}
+                        </div>
+                      </label>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="section-card">
+                  <h3>Input Bar &amp; Send Button</h3>
+                  <div className="form-grid-2">
+                    <label className="field-group">
+                      <span>Input Style</span>
+                      <select
+                        value={ui.input_style || "outlined"}
+                        onChange={(e) => updateConfigSection("ui", { input_style: e.target.value })}
+                      >
+                        <option value="outlined">Outlined (Default)</option>
+                        <option value="filled">Filled</option>
+                        <option value="underlined">Underlined</option>
+                      </select>
+                    </label>
+                    <label className="field-group">
+                      <span>Send Button Shape</span>
+                      <select
+                        value={ui.send_button_shape || "rounded_square"}
+                        onChange={(e) => updateConfigSection("ui", { send_button_shape: e.target.value })}
+                      >
+                        <option value="rounded_square">Rounded Square</option>
+                        <option value="circle">Circle</option>
+                        <option value="pill">Pill</option>
+                      </select>
+                    </label>
+                    <label className="slider-field">
+                      <div className="slider-label-row">
+                        <span>Input Radius</span>
+                        <code>{ui.input_radius ?? 14}px</code>
+                      </div>
+                      <input
+                        type="range"
+                        min={0}
+                        max={28}
+                        step={1}
+                        value={ui.input_radius ?? 14}
+                        onChange={(e) => updateConfigSection("ui", { input_radius: Number(e.target.value) })}
+                      />
+                    </label>
+                    <label className="slider-field">
+                      <div className="slider-label-row">
+                        <span>Input Border Width</span>
+                        <code>{ui.input_border_width ?? 1}px</code>
+                      </div>
+                      <input
+                        type="range"
+                        min={0}
+                        max={3}
+                        step={1}
+                        value={ui.input_border_width ?? 1}
+                        onChange={(e) =>
+                          updateConfigSection("ui", { input_border_width: Number(e.target.value) })
+                        }
+                      />
+                    </label>
+                    <label className="toggle-field">
+                      <input
+                        type="checkbox"
+                        checked={ui.input_container_border_top !== false}
+                        onChange={(e) =>
+                          updateConfigSection("ui", { input_container_border_top: e.target.checked })
+                        }
+                      />
+                      <span>Show Top Divider Above Input Bar</span>
+                    </label>
+                  </div>
+
+                  <div className="color-grid" style={{ marginTop: "12px" }}>
+                    {[
+                      ["input_bg", "Input Bg", ui.bg_color || "#FFFFFF"],
+                      ["input_text", "Input Text", ui.text_color || "#0F172A"],
+                      ["input_placeholder_color", "Placeholder", "#94A3B8"],
+                      ["input_border_color", "Input Border", "#CBD5E1"],
+                      ["input_focus_color", "Focus Ring", ui.primary_color || "#1D4ED8"],
+                      ["input_container_bg", "Footer Bg", ui.surface_color || "#F8FAFC"],
+                      ["send_button_bg", "Send Button Bg", ui.primary_color || "#1D4ED8"],
+                      ["send_button_icon_color", "Send Icon", "#FFFFFF"],
+                    ].map(([fieldKey, label, fallbackHex]) => (
+                      <label key={fieldKey} className="color-field">
+                        <span>{label}</span>
+                        <div className="color-input-row">
+                          <input
+                            type="color"
+                            aria-label={`${label} color picker`}
+                            value={ui[fieldKey] || fallbackHex}
+                            onChange={(e) => updateConfigSection("ui", { [fieldKey]: e.target.value })}
+                          />
+                          <input
+                            type="text"
+                            aria-label={`${label} hex value`}
+                            autoComplete="off"
+                            spellCheck={false}
+                            placeholder="Inherit…"
+                            value={ui[fieldKey] || ""}
+                            onChange={(e) => updateConfigSection("ui", { [fieldKey]: e.target.value })}
+                          />
+                          {ui[fieldKey] && (
+                            <button
+                              type="button"
+                              className="btn btn-ghost btn-sm"
+                              onClick={() => updateConfigSection("ui", { [fieldKey]: "" })}
+                            >
+                              Reset
+                            </button>
+                          )}
+                        </div>
+                      </label>
+                    ))}
                   </div>
                 </div>
 

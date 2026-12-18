@@ -123,6 +123,39 @@ class UIConfig(BaseModel):
     launcher_label: str = Field(default="", max_length=40)
     launcher_icon: Literal["chat", "sparkle", "bot", "headset"] = "chat"
     launcher_pulse: bool = False
+    logo_fit: Literal["cover", "contain", "fill"] = "cover"
+    logo_position: Literal["center", "top", "bottom", "left", "right"] = "center"
+    logo_shape: Literal["circle", "rounded_square", "square"] = "circle"
+    logo_bg: str = "transparent"
+
+    card_radius: int = Field(default=12, ge=0, le=28)
+    card_border_width: int = Field(default=1, ge=0, le=4)
+    card_border_style: Literal["solid", "dashed", "none"] = "solid"
+    card_border_color: str = ""
+
+    tool_card_bg: str = ""
+    tool_card_text: str = ""
+    tool_card_muted_text: str = ""
+    tool_card_border_color: str = ""
+    tool_card_border_width: int = Field(default=1, ge=0, le=4)
+    tool_card_radius: int = Field(default=12, ge=0, le=28)
+    tool_card_accent: str = ""
+    tool_card_button_text: str = ""
+    tool_card_shadow: Literal["none", "sm", "md"] = "none"
+
+    input_style: Literal["outlined", "filled", "underlined"] = "outlined"
+    input_bg: str = ""
+    input_text: str = ""
+    input_placeholder_color: str = ""
+    input_border_width: int = Field(default=1, ge=0, le=3)
+    input_border_color: str = ""
+    input_focus_color: str = ""
+    input_radius: int = Field(default=14, ge=0, le=28)
+    input_container_bg: str = ""
+    input_container_border_top: bool = True
+    send_button_shape: Literal["rounded_square", "circle", "pill"] = "rounded_square"
+    send_button_bg: str = ""
+    send_button_icon_color: str = ""
     message_formatting: MessageFormattingConfig = Field(default_factory=MessageFormattingConfig)
 
     @field_validator(
@@ -135,7 +168,25 @@ class UIConfig(BaseModel):
         return value.strip()
 
     @field_validator(
-        "user_bubble_bg", "user_bubble_text", "bot_bubble_bg", "bot_bubble_text"
+        "user_bubble_bg",
+        "user_bubble_text",
+        "bot_bubble_bg",
+        "bot_bubble_text",
+        "card_border_color",
+        "tool_card_bg",
+        "tool_card_text",
+        "tool_card_muted_text",
+        "tool_card_border_color",
+        "tool_card_accent",
+        "tool_card_button_text",
+        "input_bg",
+        "input_text",
+        "input_placeholder_color",
+        "input_border_color",
+        "input_focus_color",
+        "input_container_bg",
+        "send_button_bg",
+        "send_button_icon_color",
     )
     @classmethod
     def validate_optional_ui_hex(cls, value: str) -> str:
@@ -144,6 +195,16 @@ class UIConfig(BaseModel):
             return ""
         if not HEX_COLOR_RE.match(cleaned):
             raise ValueError(f"Invalid hex color: {value}")
+        return cleaned
+
+    @field_validator("logo_bg")
+    @classmethod
+    def validate_logo_bg(cls, value: str) -> str:
+        cleaned = (value or "").strip()
+        if not cleaned or cleaned.lower() == "transparent":
+            return cleaned.lower() if cleaned else ""
+        if not HEX_COLOR_RE.match(cleaned):
+            raise ValueError(f"Invalid hex color or 'transparent': {value}")
         return cleaned
 
 
