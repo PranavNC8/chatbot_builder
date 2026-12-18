@@ -269,8 +269,8 @@ export default function BuilderStudioPage({ projectId, onBack, theme = "light", 
     const reader = new FileReader();
     reader.onload = () => {
       const dataUrl = String(reader.result || "");
-      if (dataUrl.length > 200000) {
-        setError("Encoded logo exceeds 200,000 characters. Please use a smaller image.");
+      if (dataUrl.length > 3000000) {
+        setError("Encoded logo exceeds 3,000,000 characters. Please use a smaller image.");
         e.target.value = "";
         return;
       }
