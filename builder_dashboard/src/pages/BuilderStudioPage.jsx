@@ -72,7 +72,7 @@ const FALLBACK_CATALOG = {
 };
 
 const DEFAULT_PROVIDER_MODELS = {
-  gemini: "gemini-2.5-flash",
+  gemini: "gemini-3.5-flash-lite",
   openai: "gpt-4o-mini",
   anthropic: "claude-3-5-haiku-latest",
   groq: "llama-3.1-8b-instant",
@@ -545,7 +545,7 @@ export default function BuilderStudioPage({ projectId, onBack, theme = "light", 
               spellCheck={false}
               aria-label={`Custom model ID for ${slotKey}`}
               value={targetObj.model || ""}
-              placeholder="e.g., gemini-2.5-flash"
+              placeholder="e.g., gemini-3.5-flash-lite"
               onChange={(e) => onChangeTarget({ ...targetObj, model: e.target.value })}
             />
           )}

@@ -6,7 +6,7 @@ const DEFAULT_TELEMETRY = {
   dev_local_primary: false,
   mode_name: "Gemini Primary (Cloud Production)",
   active_model: {
-    model_id: "gemini:gemini-2.5-flash",
+    model_id: "gemini:gemini-3.5-flash-lite",
     display_name: "Google Gemini 2.5 Flash",
     provider: "gemini",
     tier: 1,
@@ -24,7 +24,7 @@ const DEFAULT_TELEMETRY = {
     last_latency_ms: 0,
   },
   pipeline: [
-    { tier: 1, name: "Google Gemini", model: "gemini-2.5-flash", limit: "15 RPM", status: "READY", is_primary: true },
+    { tier: 1, name: "Google Gemini", model: "gemini-3.5-flash-lite", limit: "15 RPM", status: "READY", is_primary: true },
     { tier: 2, name: "Groq Cloud", model: "qwen/qwen3.8-27b", limit: "30 RPM", status: "READY", is_primary: false },
     { tier: 3, name: "Local Ollama", model: "qwen2.5:7b", limit: "Unlimited", status: "READY", is_primary: false },
   ],

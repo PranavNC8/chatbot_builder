@@ -35,9 +35,9 @@ class Settings(BaseSettings):
     )
     gemini_models: List[str] = Field(
         default_factory=lambda: [
+            "gemini-3.5-flash-lite",
             "gemini-3-flash-preview",
             "gemini-3.5-flash",
-            "gemini-2.5-flash",
         ],
         description="Single-key multi-model priority cascade for Gemini",
     )

@@ -295,7 +295,7 @@ async def test_connection(
     provider = payload.provider
     meta = PROVIDER_CATALOG.get(provider, {})
     default_models = {
-        "gemini": "gemini-2.5-flash",
+        "gemini": "gemini-3.5-flash-lite",
         "groq": "llama-3.1-8b-instant",
         "openai": "gpt-4o-mini",
         "anthropic": "claude-3-5-haiku-latest",
@@ -377,6 +377,8 @@ async def test_connection(
             msg = "Invalid API key"
         elif status_code == 429:
             msg = "Quota exceeded"
+        elif status_code == 404:
+            msg = f"Model '{model}' not found or unavailable for this API key"
         else:
             msg = f"Provider returned error ({status_code or 'unknown'})"
         return {"ok": False, "provider": provider, "error": msg}
