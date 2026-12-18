@@ -1920,8 +1920,9 @@ textarea:focus-visible {
   width: 34px;
   height: 34px;
   flex-shrink: 0;
-  border-radius: 9px;
-  background: rgba(255, 255, 255, 0.18);
+  border-radius: var(--cb-logo-radius, 999px);
+  background: var(--cb-logo-bg, transparent);
+  overflow: hidden;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -1929,8 +1930,12 @@ textarea:focus-visible {
 }
 
 .pv-logo-img {
-  border-radius: 6px;
-  object-fit: cover;
+  width: 100% !important;
+  height: 100% !important;
+  border-radius: inherit;
+  object-fit: var(--cb-logo-fit, cover);
+  object-position: var(--cb-logo-pos, center);
+  display: block;
 }
 
 .pv-online-dot {
@@ -2116,8 +2121,10 @@ textarea:focus-visible {
   width: 100%;
   text-align: left;
   background: var(--cb-surface);
-  border: 1px solid #e2e8f0;
-  border-radius: 12px;
+  border-width: var(--cb-card-border-w, 1px);
+  border-style: var(--cb-card-border-style, solid);
+  border-color: var(--cb-card-border-color, #e2e8f0);
+  border-radius: var(--cb-card-radius, 12px);
   padding: 10px 12px;
   display: flex;
   align-items: center;
@@ -2290,9 +2297,10 @@ textarea:focus-visible {
 .pv-msg-avatar {
   width: 24px;
   height: 24px;
-  border-radius: 999px;
-  background: color-mix(in srgb, var(--cb-primary) 12%, var(--cb-surface));
+  border-radius: var(--cb-logo-radius, 999px);
+  background: var(--cb-logo-bg, color-mix(in srgb, var(--cb-primary) 12%, var(--cb-surface)));
   color: var(--cb-primary);
+  overflow: hidden;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -2340,11 +2348,24 @@ textarea:focus-visible {
 
 .pv-tool-card {
   padding: 12px 14px;
-  border-radius: 12px;
-  border: 1px solid #e2e8f0;
-  background: var(--cb-surface);
+  border-radius: var(--cb-tool-radius, 12px);
+  border: var(--cb-tool-border-w, 1px) solid var(--cb-tool-border-color, #e2e8f0);
+  background: var(--cb-tool-bg, var(--cb-surface));
+  color: var(--cb-tool-text, var(--cb-text));
   font-size: 12px;
-  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.04);
+  box-shadow: var(--cb-tool-shadow, 0 2px 8px rgba(15, 23, 42, 0.04));
+}
+
+.pv-tool-card .pv-tool-kv-label,
+.pv-tool-card .pv-tool-address-row,
+.pv-tool-card .pv-tool-empty-text {
+  color: var(--cb-tool-muted, inherit);
+}
+
+.pv-tool-card .pv-tool-chip-btn {
+  background: var(--cb-tool-accent, var(--cb-primary));
+  color: var(--cb-tool-btn-text, #ffffff);
+  border-color: var(--cb-tool-accent, var(--cb-primary));
 }
 
 .pv-tool-card.pv-tool-empty {
@@ -2532,8 +2553,8 @@ textarea:focus-visible {
   align-items: center;
   gap: 8px;
   padding: 10px 12px;
-  background: var(--cb-bg);
-  border-top: 1px solid #e2e8f0;
+  background: var(--cb-input-container-bg, var(--cb-bg));
+  border-top: var(--cb-input-container-border-top, 1px solid #e2e8f0);
 }
 
 .pv-faq-btn {
@@ -2562,32 +2583,63 @@ textarea:focus-visible {
 
 .pv-footer input {
   flex: 1;
-  border: 1px solid #cbd5e1;
-  border-radius: 999px;
+  border: var(--cb-input-border-w, 1px) solid var(--cb-input-border-color, #cbd5e1);
+  border-radius: var(--cb-input-radius, 14px);
   padding: 8px 13px;
   font-size: 12.5px;
-  color: var(--cb-text);
-  background: var(--cb-surface);
+  color: var(--cb-input-text, var(--cb-text));
+  background: var(--cb-input-bg, var(--cb-surface));
+  font-family: inherit;
+}
+
+.pv-footer input::placeholder {
+  color: var(--cb-input-placeholder, #94a3b8);
 }
 
 .pv-footer input:focus-visible {
-  outline: 2px solid var(--cb-primary);
+  outline: 2px solid var(--cb-input-focus-color, var(--cb-primary));
   outline-offset: 0;
-  border-color: var(--cb-primary);
-  background: var(--cb-bg);
+  border-color: var(--cb-input-focus-color, var(--cb-primary));
+  background: var(--cb-input-bg, var(--cb-bg));
+}
+
+.pv-input-filled .pv-footer input {
+  border-color: transparent;
+  background: var(--cb-input-bg, color-mix(in srgb, var(--cb-text) 6%, var(--cb-surface)));
+}
+
+.pv-input-underlined .pv-footer input {
+  border-top: none;
+  border-left: none;
+  border-right: none;
+  border-radius: 0;
+  background: transparent;
+  padding-left: 4px;
+  padding-right: 4px;
 }
 
 .pv-send-btn {
   width: 34px;
   height: 34px;
-  border-radius: 50%;
+  border-radius: 10px;
   border: none;
-  background: var(--cb-primary);
-  color: #ffffff;
+  background: var(--cb-send-bg, var(--cb-primary));
+  color: var(--cb-send-icon, #ffffff);
   display: flex;
   align-items: center;
   justify-content: center;
   cursor: pointer;
+  flex-shrink: 0;
+}
+
+.pv-send-circle .pv-send-btn {
+  border-radius: 999px;
+}
+
+.pv-send-pill .pv-send-btn {
+  width: auto;
+  padding: 0 12px;
+  border-radius: 999px;
 }
 
 .pv-launcher {
@@ -2604,6 +2656,43 @@ textarea:focus-visible {
   font-size: 13px;
   cursor: pointer;
   box-shadow: 0 8px 20px rgba(15, 23, 42, 0.25);
+}
+
+.pv-launcher-icon {
+  width: 24px;
+  height: 24px;
+  border-radius: var(--cb-logo-radius, 999px);
+  background: var(--cb-logo-bg, transparent);
+  overflow: hidden;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.pv-launcher.has-logo:not(.is-open):not(.pv-launcher-shape-pill):not(.pv-launcher-pill_static) {
+  width: 48px;
+  height: 48px;
+  padding: 0;
+  justify-content: center;
+}
+
+.pv-launcher.has-logo:not(.is-open):not(.pv-launcher-shape-pill):not(.pv-launcher-pill_static):not(:hover) .pv-launcher-icon,
+.pv-launcher.has-logo.pv-launcher-circle_only:not(.is-open) .pv-launcher-icon,
+.pv-launcher.has-logo.pv-launcher-shape-rounded_square:not(.is-open) .pv-launcher-icon {
+  width: 100%;
+  height: 100%;
+  border-radius: inherit;
+}
+
+.pv-launcher.has-logo.pv-launcher-morphing_pill:not(.is-open):hover {
+  width: auto;
+  padding: 0 16px 0 8px;
+}
+
+.pv-launcher.has-logo.pv-launcher-morphing_pill:not(.is-open):hover .pv-launcher-icon {
+  width: 34px;
+  height: 34px;
 }
 
 .pv-launcher.is-open,

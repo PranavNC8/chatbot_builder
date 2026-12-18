@@ -75,7 +75,9 @@ export function parseFormattedSections(rawText, formatting) {
   const cleaned = fmt.strip_code_fences ? stripMarkdownCodeFences(rawText) : String(rawText || "");
   if (!cleaned.trim()) return [];
 
-  const rawSections = fmt.enable_section_headers ? cleaned.split(/(?=^###\s+)/m) : [cleaned];
+  const rawSections = fmt.enable_section_headers
+    ? cleaned.split(/(?=^(?:#{1,3}\s+|\*\*[^*\n]{2,60}\*\*:?\s*$))/m)
+    : [cleaned];
   const sections = [];
 
   for (const sec of rawSections) {
@@ -85,14 +87,18 @@ export function parseFormattedSections(rawText, formatting) {
     let title = "";
     let body = trimmed;
 
-    if (fmt.enable_section_headers && trimmed.startsWith("###")) {
-      const nl = trimmed.indexOf("\n");
-      if (nl !== -1) {
-        title = trimmed.slice(0, nl).replace(/^###\s*/, "").replace(/:\s*$/, "").trim();
-        body = trimmed.slice(nl + 1).trim();
-      } else {
-        title = trimmed.replace(/^###\s*/, "").replace(/:\s*$/, "").trim();
-        body = "";
+    if (fmt.enable_section_headers) {
+      const firstNl = trimmed.indexOf("\n");
+      const firstLine = (firstNl !== -1 ? trimmed.slice(0, firstNl) : trimmed).trim();
+      const rest = firstNl !== -1 ? trimmed.slice(firstNl + 1).trim() : "";
+      const hashMatch = firstLine.match(/^#{1,3}\s+(.+?):?\s*$/);
+      const boldMatch = firstLine.match(/^\*\*([^*\n]{2,60})\*\*:?\s*$/);
+      if (hashMatch) {
+        title = hashMatch[1].replace(/:\s*$/, "").trim();
+        body = rest;
+      } else if (boldMatch) {
+        title = boldMatch[1].replace(/:\s*$/, "").trim();
+        body = rest;
       }
     }
 

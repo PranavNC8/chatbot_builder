@@ -46,6 +46,36 @@ const DEFAULT_PUBLIC_CONFIG = {
     launcher_label: "",
     launcher_icon: "chat",
     launcher_pulse: false,
+    logo_fit: "cover",
+    logo_position: "center",
+    logo_shape: "circle",
+    logo_bg: "transparent",
+    card_radius: 12,
+    card_border_width: 1,
+    card_border_style: "solid",
+    card_border_color: "",
+    tool_card_bg: "",
+    tool_card_text: "",
+    tool_card_muted_text: "",
+    tool_card_border_color: "",
+    tool_card_border_width: 1,
+    tool_card_radius: 12,
+    tool_card_accent: "",
+    tool_card_button_text: "",
+    tool_card_shadow: "none",
+    input_style: "outlined",
+    input_bg: "",
+    input_text: "",
+    input_placeholder_color: "",
+    input_border_width: 1,
+    input_border_color: "",
+    input_focus_color: "",
+    input_radius: 14,
+    input_container_bg: "",
+    input_container_border_top: true,
+    send_button_shape: "rounded_square",
+    send_button_bg: "",
+    send_button_icon_color: "",
     message_formatting: DEFAULT_MESSAGE_FORMATTING,
   },
   roles: [
@@ -194,11 +224,11 @@ const renderMarkdownInline = (text, richLinks = true) => {
   });
 };
 
-const SectionBadgeIcon = ({ type }) => {
-  if (type === "sparkle") return <SparkleIcon size={11} color="var(--cb-primary)" />;
-  if (type === "dot") return <span className="bm-sec-dot" aria-hidden="true" />;
-  if (type === "chevron") return <span className="bm-sec-chevron" aria-hidden="true">›</span>;
-  if (type === "bar") return <span className="bm-sec-bar" aria-hidden="true" />;
+const SectionBadgeIcon = ({ type, accentColor }) => {
+  if (type === "sparkle") return <SparkleIcon size={12} color={accentColor || "var(--cb-primary)"} />;
+  if (type === "dot") return <span className="bm-sec-dot" aria-hidden="true" style={accentColor ? { background: accentColor } : undefined} />;
+  if (type === "chevron") return <span className="bm-sec-chevron" aria-hidden="true" style={accentColor ? { color: accentColor } : undefined}>›</span>;
+  if (type === "bar") return <span className="bm-sec-bar" aria-hidden="true" style={accentColor ? { background: accentColor } : undefined} />;
   return null;
 };
 
@@ -229,7 +259,9 @@ const FormattedBotMessage = ({
     (toolSet.has("get_social_media") || /socials?(?:\s*(?:media|channels?|links?))?|facebook|instagram|linkedin|youtube/i.test(text));
 
   const sections = parseFormattedSections(text, fmt);
-  const badgeStyle = fmt.accent_badge_color ? { background: fmt.accent_badge_color } : undefined;
+  const accentColor = (fmt.accent_badge_color || "").trim() || undefined;
+  const badgeStyle = accentColor ? { background: accentColor } : undefined;
+  const textAccentStyle = accentColor ? { color: accentColor } : undefined;
   const isCompact = fmt.preset === "compact";
   const isCleanMinimal = fmt.preset === "clean_minimal";
   const isEditorial = fmt.preset === "clean_editorial";
@@ -241,6 +273,7 @@ const FormattedBotMessage = ({
       } ${
         fmt.soft_fade_animation ? "bm-msg-fade" : ""
       }`}
+      style={accentColor ? { "--cb-msg-accent": accentColor } : undefined}
     >
       {sections.map((sec, secIdx) => (
         <div
@@ -251,7 +284,7 @@ const FormattedBotMessage = ({
         >
           {sec.title && (
             <div className="bm-msg-section-title">
-              <SectionBadgeIcon type={fmt.section_icon} />
+              <SectionBadgeIcon type={fmt.section_icon} accentColor={accentColor} />
               <span>{sec.title}</span>
             </div>
           )}
@@ -326,7 +359,7 @@ const FormattedBotMessage = ({
                                     : "bm-msg-bullet-plain"
                                 }
                               >
-                                <span className="bm-bullet-dot">•</span>
+                                <span className="bm-bullet-dot" style={textAccentStyle}>•</span>
                                 <span>{renderMarkdownInline(sb, fmt.rich_links)}</span>
                               </div>
                             ))}
@@ -348,7 +381,7 @@ const FormattedBotMessage = ({
                   key={`b-${bIdx}-${lIdx}`}
                   className={useCard ? "bm-msg-bullet-item" : "bm-msg-bullet-plain"}
                 >
-                  <span className="bm-bullet-dot">•</span>
+                  <span className="bm-bullet-dot" style={textAccentStyle}>•</span>
                   <span>{renderMarkdownInline(item, fmt.rich_links)}</span>
                 </div>
               ));
@@ -356,7 +389,7 @@ const FormattedBotMessage = ({
             if (blk.type === "heading") {
               return (
                 <div key={`h-${bIdx}`} className="bm-msg-section-title">
-                  <SectionBadgeIcon type={fmt.section_icon} />
+                  <SectionBadgeIcon type={fmt.section_icon} accentColor={accentColor} />
                   <span>{renderMarkdownInline(blk.text, fmt.rich_links)}</span>
                 </div>
               );
@@ -863,6 +896,15 @@ export function ChatbotWidget({
   const launcherIcon = ui.launcher_icon || "chat";
   const showBotAvatar = ui.show_bot_avatar !== false;
   const resolvedLauncherLabel = (ui.launcher_label || ui.launcher_text || config.bot_name || "Ask Support AI").trim();
+  const logoShapeRadius =
+    ui.logo_shape === "square" ? "2px" : ui.logo_shape === "rounded_square" ? "8px" : "999px";
+  const toolShadows = {
+    none: "none",
+    sm: "0 2px 8px rgba(15, 23, 42, 0.08)",
+    md: "0 8px 20px rgba(15, 23, 42, 0.14)",
+  };
+  const inputStyle = ui.input_style || "outlined";
+  const sendShape = ui.send_button_shape || "rounded_square";
 
   const rootStyle = {
     "--cb-primary": ui.primary_color || "#1D4ED8",
@@ -877,6 +919,37 @@ export function ChatbotWidget({
     "--cb-bubble-radius": `${ui.bubble_radius ?? 14}px`,
     "--cb-font-family": FONT_STACKS[ui.font_family] || FONT_STACKS.inter,
     "--cb-font-size": `${ui.font_size || "14"}px`,
+    "--cb-logo-fit": ui.logo_fit || "cover",
+    "--cb-logo-pos": ui.logo_position || "center",
+    "--cb-logo-radius": logoShapeRadius,
+    "--cb-logo-bg": ui.logo_bg || "transparent",
+    "--cb-card-radius": `${ui.card_radius ?? 12}px`,
+    "--cb-card-border-w": `${ui.card_border_style === "none" ? 0 : (ui.card_border_width ?? 1)}px`,
+    "--cb-card-border-style": ui.card_border_style || "solid",
+    "--cb-card-border-color": ui.card_border_color || "color-mix(in srgb, var(--cb-text) 14%, transparent)",
+    "--cb-tool-bg": ui.tool_card_bg || ui.surface_color || "#F8FAFC",
+    "--cb-tool-text": ui.tool_card_text || ui.text_color || "#0F172A",
+    "--cb-tool-muted": ui.tool_card_muted_text || "color-mix(in srgb, var(--cb-text) 65%, transparent)",
+    "--cb-tool-border-color": ui.tool_card_border_color || "color-mix(in srgb, var(--cb-text) 16%, transparent)",
+    "--cb-tool-border-w": `${ui.tool_card_border_width ?? 1}px`,
+    "--cb-tool-radius": `${ui.tool_card_radius ?? 12}px`,
+    "--cb-tool-accent": ui.tool_card_accent || ui.primary_color || "#1D4ED8",
+    "--cb-tool-btn-text": ui.tool_card_button_text || "#FFFFFF",
+    "--cb-tool-shadow": toolShadows[ui.tool_card_shadow] || "none",
+    "--cb-input-bg": ui.input_bg || ui.bg_color || ui.background_color || "#FFFFFF",
+    "--cb-input-text": ui.input_text || ui.text_color || "#0F172A",
+    "--cb-input-placeholder": ui.input_placeholder_color || "color-mix(in srgb, var(--cb-text) 48%, transparent)",
+    "--cb-input-border-w": `${ui.input_border_width ?? 1}px`,
+    "--cb-input-border-color": ui.input_border_color || "color-mix(in srgb, var(--cb-text) 18%, transparent)",
+    "--cb-input-focus-color": ui.input_focus_color || ui.primary_color || "#1D4ED8",
+    "--cb-input-radius": `${ui.input_radius ?? 14}px`,
+    "--cb-input-container-bg": ui.input_container_bg || ui.surface_color || "#F8FAFC",
+    "--cb-input-container-border-top":
+      ui.input_container_border_top === false
+        ? "none"
+        : "1px solid color-mix(in srgb, var(--cb-text) 10%, transparent)",
+    "--cb-send-bg": ui.send_button_bg || ui.primary_color || "#1D4ED8",
+    "--cb-send-icon": ui.send_button_icon_color || "#FFFFFF",
     "--cb-width": `${ui.window_width_px || 380}px`,
     "--cb-height": `${ui.window_height_px || 580}px`,
     "--cb-radius": `${ui.border_radius_px ?? 16}px`,
@@ -921,7 +994,7 @@ export function ChatbotWidget({
     .join("");
 
   return (
-    <div className={`bm-widget-root ${positionClass} bm-bubble-${bubbleStyle}`} style={rootStyle}>
+    <div className={`bm-widget-root ${positionClass} bm-bubble-${bubbleStyle} bm-input-${inputStyle} bm-send-${sendShape}`} style={rootStyle}>
       {isOpen && (
         <div className="bm-widget-container" role="dialog" aria-label={config.bot_name}>
           <div className={`bm-header ${screen === "home" ? "bm-header-home" : "bm-header-chat"}`}>
@@ -1283,10 +1356,10 @@ export function ChatbotWidget({
       <button
         type="button"
         className={`bm-launcher-btn ${launcherStyleClass} bm-launcher-shape-${launcherShape} ${
-          ui.launcher_pulse && !isOpen ? "bm-launcher-pulse" : ""
-        } ${isOpen ? "is-open" : ""} ${
-          isTeaserActive ? "is-expanded" : ""
-        }`}
+          ui.logo_data_url && ui.logo_data_url.trim() ? "has-logo" : ""
+        } ${ui.launcher_pulse && !isOpen ? "bm-launcher-pulse" : ""} ${
+          isOpen ? "is-open" : ""
+        } ${isTeaserActive ? "is-expanded" : ""}`}
         onClick={() => {
           setHasInteracted(true);
           setIsOpen((prev) => !prev);
@@ -1314,7 +1387,9 @@ export function ChatbotWidget({
           <>
             <span className="bm-launcher-icon-wrap">
               {ui.logo_data_url ? (
-                <BotAvatarLogo logoUrl={ui.logo_data_url} alt={config.bot_name} size={24} />
+                <span className="bm-launcher-logo-clip">
+                  <BotAvatarLogo logoUrl={ui.logo_data_url} alt={config.bot_name} size={26} />
+                </span>
               ) : launcherIcon === "sparkle" ? (
                 <SparkleIcon size={22} color="#FFFFFF" />
               ) : launcherIcon === "bot" ? (
