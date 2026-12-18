@@ -753,9 +753,10 @@
 .bm-msg-avatar {
   width: 30px;
   height: 30px;
-  border-radius: 10px;
-  background: var(--cb-primary);
+  border-radius: var(--cb-logo-radius, 999px);
+  background: var(--cb-logo-bg, var(--cb-primary));
   color: #FFFFFF;
+  overflow: hidden;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -1730,6 +1731,17 @@
   width: 28px;
   height: 28px;
   flex-shrink: 0;
+}
+
+.bm-launcher-logo-clip {
+  width: 26px;
+  height: 26px;
+  border-radius: var(--cb-logo-radius, 999px);
+  background: var(--cb-logo-bg, transparent);
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
 }
 
 /* Online status dot */

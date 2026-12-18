@@ -290,11 +290,19 @@ function renderInlineMarkdown(text, richLinks = true) {
   );
 }
 
-function PreviewSectionIcon({ type }) {
-  if (type === "sparkle") return <Sparkles size={11} aria-hidden="true" />;
-  if (type === "dot") return <span className="pv-sec-dot" aria-hidden="true" />;
-  if (type === "chevron") return <span className="pv-sec-chevron" aria-hidden="true">›</span>;
-  if (type === "bar") return <span className="pv-sec-bar" aria-hidden="true" />;
+function PreviewSectionIcon({ type, accentColor }) {
+  if (type === "sparkle") {
+    return <Sparkles size={12} aria-hidden="true" style={accentColor ? { color: accentColor } : undefined} />;
+  }
+  if (type === "dot") {
+    return <span className="pv-sec-dot" aria-hidden="true" style={accentColor ? { background: accentColor } : undefined} />;
+  }
+  if (type === "chevron") {
+    return <span className="pv-sec-chevron" aria-hidden="true" style={accentColor ? { color: accentColor } : undefined}>›</span>;
+  }
+  if (type === "bar") {
+    return <span className="pv-sec-bar" aria-hidden="true" style={accentColor ? { background: accentColor } : undefined} />;
+  }
   return null;
 }
 
@@ -302,7 +310,9 @@ function FormattedPreviewMessage({ text, formatting = null }) {
   if (!text) return <span>…</span>;
   const fmt = mergeMessageFormatting(formatting);
   const sections = parseFormattedSections(text, fmt);
-  const badgeStyle = fmt.accent_badge_color ? { background: fmt.accent_badge_color } : undefined;
+  const accentColor = (fmt.accent_badge_color || "").trim() || undefined;
+  const badgeStyle = accentColor ? { background: accentColor } : undefined;
+  const textAccentStyle = accentColor ? { color: accentColor } : undefined;
   const isCompact = fmt.preset === "compact";
   const isCleanMinimal = fmt.preset === "clean_minimal";
   const isEditorial = fmt.preset === "clean_editorial";
@@ -314,6 +324,7 @@ function FormattedPreviewMessage({ text, formatting = null }) {
       } ${
         fmt.soft_fade_animation ? "pv-msg-fade" : ""
       }`}
+      style={accentColor ? { "--cb-msg-accent": accentColor } : undefined}
     >
       {sections.map((sec, secIdx) => (
         <div
@@ -324,7 +335,7 @@ function FormattedPreviewMessage({ text, formatting = null }) {
         >
           {sec.title && (
             <div className="pv-msg-section-title">
-              <PreviewSectionIcon type={fmt.section_icon} />
+              <PreviewSectionIcon type={fmt.section_icon} accentColor={accentColor} />
               <span>{sec.title}</span>
             </div>
           )}
@@ -399,7 +410,7 @@ function FormattedPreviewMessage({ text, formatting = null }) {
                                     : "pv-msg-bullet-plain"
                                 }
                               >
-                                <span className="pv-bullet-dot">•</span>
+                                <span className="pv-bullet-dot" style={textAccentStyle}>•</span>
                                 <span>{renderInlineMarkdown(sb, fmt.rich_links)}</span>
                               </div>
                             ))}
@@ -421,7 +432,7 @@ function FormattedPreviewMessage({ text, formatting = null }) {
                   key={`b-${bIdx}-${lIdx}`}
                   className={useCard ? "pv-msg-bullet-item" : "pv-msg-bullet-plain"}
                 >
-                  <span className="pv-bullet-dot">•</span>
+                  <span className="pv-bullet-dot" style={textAccentStyle}>•</span>
                   <span>{renderInlineMarkdown(item, fmt.rich_links)}</span>
                 </div>
               ));
@@ -429,7 +440,7 @@ function FormattedPreviewMessage({ text, formatting = null }) {
             if (blk.type === "heading") {
               return (
                 <div key={`h-${bIdx}`} className="pv-msg-section-title">
-                  <PreviewSectionIcon type={fmt.section_icon} />
+                  <PreviewSectionIcon type={fmt.section_icon} accentColor={accentColor} />
                   <span>{renderInlineMarkdown(blk.text, fmt.rich_links)}</span>
                 </div>
               );

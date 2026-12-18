@@ -224,11 +224,11 @@ const renderMarkdownInline = (text, richLinks = true) => {
   });
 };
 
-const SectionBadgeIcon = ({ type }) => {
-  if (type === "sparkle") return <SparkleIcon size={11} color="var(--cb-primary)" />;
-  if (type === "dot") return <span className="bm-sec-dot" aria-hidden="true" />;
-  if (type === "chevron") return <span className="bm-sec-chevron" aria-hidden="true">›</span>;
-  if (type === "bar") return <span className="bm-sec-bar" aria-hidden="true" />;
+const SectionBadgeIcon = ({ type, accentColor }) => {
+  if (type === "sparkle") return <SparkleIcon size={12} color={accentColor || "var(--cb-primary)"} />;
+  if (type === "dot") return <span className="bm-sec-dot" aria-hidden="true" style={accentColor ? { background: accentColor } : undefined} />;
+  if (type === "chevron") return <span className="bm-sec-chevron" aria-hidden="true" style={accentColor ? { color: accentColor } : undefined}>›</span>;
+  if (type === "bar") return <span className="bm-sec-bar" aria-hidden="true" style={accentColor ? { background: accentColor } : undefined} />;
   return null;
 };
 
@@ -259,7 +259,9 @@ const FormattedBotMessage = ({
     (toolSet.has("get_social_media") || /socials?(?:\s*(?:media|channels?|links?))?|facebook|instagram|linkedin|youtube/i.test(text));
 
   const sections = parseFormattedSections(text, fmt);
-  const badgeStyle = fmt.accent_badge_color ? { background: fmt.accent_badge_color } : undefined;
+  const accentColor = (fmt.accent_badge_color || "").trim() || undefined;
+  const badgeStyle = accentColor ? { background: accentColor } : undefined;
+  const textAccentStyle = accentColor ? { color: accentColor } : undefined;
   const isCompact = fmt.preset === "compact";
   const isCleanMinimal = fmt.preset === "clean_minimal";
   const isEditorial = fmt.preset === "clean_editorial";
@@ -271,6 +273,7 @@ const FormattedBotMessage = ({
       } ${
         fmt.soft_fade_animation ? "bm-msg-fade" : ""
       }`}
+      style={accentColor ? { "--cb-msg-accent": accentColor } : undefined}
     >
       {sections.map((sec, secIdx) => (
         <div
@@ -281,7 +284,7 @@ const FormattedBotMessage = ({
         >
           {sec.title && (
             <div className="bm-msg-section-title">
-              <SectionBadgeIcon type={fmt.section_icon} />
+              <SectionBadgeIcon type={fmt.section_icon} accentColor={accentColor} />
               <span>{sec.title}</span>
             </div>
           )}
@@ -356,7 +359,7 @@ const FormattedBotMessage = ({
                                     : "bm-msg-bullet-plain"
                                 }
                               >
-                                <span className="bm-bullet-dot">•</span>
+                                <span className="bm-bullet-dot" style={textAccentStyle}>•</span>
                                 <span>{renderMarkdownInline(sb, fmt.rich_links)}</span>
                               </div>
                             ))}
@@ -378,7 +381,7 @@ const FormattedBotMessage = ({
                   key={`b-${bIdx}-${lIdx}`}
                   className={useCard ? "bm-msg-bullet-item" : "bm-msg-bullet-plain"}
                 >
-                  <span className="bm-bullet-dot">•</span>
+                  <span className="bm-bullet-dot" style={textAccentStyle}>•</span>
                   <span>{renderMarkdownInline(item, fmt.rich_links)}</span>
                 </div>
               ));
@@ -386,7 +389,7 @@ const FormattedBotMessage = ({
             if (blk.type === "heading") {
               return (
                 <div key={`h-${bIdx}`} className="bm-msg-section-title">
-                  <SectionBadgeIcon type={fmt.section_icon} />
+                  <SectionBadgeIcon type={fmt.section_icon} accentColor={accentColor} />
                   <span>{renderMarkdownInline(blk.text, fmt.rich_links)}</span>
                 </div>
               );
@@ -1384,7 +1387,9 @@ export function ChatbotWidget({
           <>
             <span className="bm-launcher-icon-wrap">
               {ui.logo_data_url ? (
-                <BotAvatarLogo logoUrl={ui.logo_data_url} alt={config.bot_name} size={24} />
+                <span className="bm-launcher-logo-clip">
+                  <BotAvatarLogo logoUrl={ui.logo_data_url} alt={config.bot_name} size={26} />
+                </span>
               ) : launcherIcon === "sparkle" ? (
                 <SparkleIcon size={22} color="#FFFFFF" />
               ) : launcherIcon === "bot" ? (
