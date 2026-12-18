@@ -98,7 +98,7 @@ class UIConfig(BaseModel):
     bg_color: str = "#FFFFFF"
     surface_color: str = "#F8FAFC"
     text_color: str = "#0F172A"
-    logo_data_url: str = Field(default="", max_length=200_000)
+    logo_data_url: str = Field(default="", max_length=3_000_000)
     launcher_text: str = Field(default="Ask Support AI", max_length=40)
     launcher_style: Literal["morphing_pill", "circle_only", "pill_static"] = (
         "morphing_pill"

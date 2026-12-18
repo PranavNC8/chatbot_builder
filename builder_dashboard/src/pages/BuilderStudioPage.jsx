@@ -261,8 +261,8 @@ export default function BuilderStudioPage({ projectId, onBack, theme = "light", 
   const handleLogoUpload = (e) => {
     const file = e.target.files?.[0];
     if (!file) return;
-    if (file.size > 150 * 1024) {
-      setError("Logo must be under 150 KB.");
+    if (file.size > 2 * 1024 * 1024) {
+      setError("Logo must be under 2 MB.");
       e.target.value = "";
       return;
     }
@@ -926,7 +926,7 @@ export default function BuilderStudioPage({ projectId, onBack, theme = "light", 
                 </div>
 
                 <div className="section-card">
-                  <h3>Brand Logo (&lt; 150 KB PNG/SVG)</h3>
+                  <h3>Brand Logo (&lt; 2 MB PNG/SVG/JPG/WebP)</h3>
                   <div className="logo-upload-row">
                     {ui.logo_data_url && (
                       <img src={ui.logo_data_url} alt="Logo" className="logo-preview-thumb" />
@@ -934,7 +934,7 @@ export default function BuilderStudioPage({ projectId, onBack, theme = "light", 
                     <input
                       type="file"
                       aria-label="Upload brand logo"
-                      accept=".png,.svg,image/png,image/svg+xml"
+                      accept=".png,.svg,.jpg,.jpeg,.webp,image/png,image/svg+xml,image/jpeg,image/webp"
                       onChange={handleLogoUpload}
                     />
                     {ui.logo_data_url && (
