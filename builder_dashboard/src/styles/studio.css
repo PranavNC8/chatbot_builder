@@ -2670,6 +2670,31 @@ textarea:focus-visible {
   flex-shrink: 0;
 }
 
+.pv-launcher.has-logo:not(.is-open):not(.pv-launcher-shape-pill):not(.pv-launcher-pill_static) {
+  width: 48px;
+  height: 48px;
+  padding: 0;
+  justify-content: center;
+}
+
+.pv-launcher.has-logo:not(.is-open):not(.pv-launcher-shape-pill):not(.pv-launcher-pill_static):not(:hover) .pv-launcher-icon,
+.pv-launcher.has-logo.pv-launcher-circle_only:not(.is-open) .pv-launcher-icon,
+.pv-launcher.has-logo.pv-launcher-shape-rounded_square:not(.is-open) .pv-launcher-icon {
+  width: 100%;
+  height: 100%;
+  border-radius: inherit;
+}
+
+.pv-launcher.has-logo.pv-launcher-morphing_pill:not(.is-open):hover {
+  width: auto;
+  padding: 0 16px 0 8px;
+}
+
+.pv-launcher.has-logo.pv-launcher-morphing_pill:not(.is-open):hover .pv-launcher-icon {
+  width: 34px;
+  height: 34px;
+}
+
 .pv-launcher.is-open,
 .pv-launcher-circle_only:not(.is-open) {
   width: 46px;

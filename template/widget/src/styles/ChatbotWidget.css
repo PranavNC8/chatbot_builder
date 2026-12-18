@@ -1744,6 +1744,35 @@
   justify-content: center;
 }
 
+.bm-launcher-btn.has-logo:not(.is-open):not(.bm-launcher-pill-static):not(.bm-launcher-shape-pill):not(:hover):not(.is-expanded),
+.bm-launcher-btn.has-logo.bm-launcher-circle:not(.is-open),
+.bm-launcher-btn.has-logo.bm-launcher-shape-rounded_square:not(.is-open) {
+  padding: 0 !important;
+}
+
+.bm-launcher-btn.has-logo:not(.is-open):not(.bm-launcher-pill-static):not(.bm-launcher-shape-pill):not(:hover):not(.is-expanded) .bm-launcher-icon-wrap,
+.bm-launcher-btn.has-logo.bm-launcher-circle:not(.is-open) .bm-launcher-icon-wrap,
+.bm-launcher-btn.has-logo.bm-launcher-shape-rounded_square:not(.is-open) .bm-launcher-icon-wrap {
+  width: 100%;
+  height: 100%;
+  border-radius: inherit;
+}
+
+.bm-launcher-btn.has-logo:not(.is-open):not(.bm-launcher-pill-static):not(.bm-launcher-shape-pill):not(:hover):not(.is-expanded) .bm-launcher-logo-clip,
+.bm-launcher-btn.has-logo.bm-launcher-circle:not(.is-open) .bm-launcher-logo-clip,
+.bm-launcher-btn.has-logo.bm-launcher-shape-rounded_square:not(.is-open) .bm-launcher-logo-clip {
+  width: 100%;
+  height: 100%;
+  border-radius: inherit;
+}
+
+.bm-launcher-btn.has-logo:not(.is-open):not(.bm-launcher-pill-static):not(.bm-launcher-shape-pill):not(:hover):not(.is-expanded) .bm-launcher-badge-dot,
+.bm-launcher-btn.has-logo.bm-launcher-circle:not(.is-open) .bm-launcher-badge-dot,
+.bm-launcher-btn.has-logo.bm-launcher-shape-rounded_square:not(.is-open) .bm-launcher-badge-dot {
+  top: 2px;
+  right: 2px;
+}
+
 /* Online status dot */
 .bm-launcher-badge-dot {
   position: absolute;

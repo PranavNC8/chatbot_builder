@@ -1356,10 +1356,10 @@ export function ChatbotWidget({
       <button
         type="button"
         className={`bm-launcher-btn ${launcherStyleClass} bm-launcher-shape-${launcherShape} ${
-          ui.launcher_pulse && !isOpen ? "bm-launcher-pulse" : ""
-        } ${isOpen ? "is-open" : ""} ${
-          isTeaserActive ? "is-expanded" : ""
-        }`}
+          ui.logo_data_url && ui.logo_data_url.trim() ? "has-logo" : ""
+        } ${ui.launcher_pulse && !isOpen ? "bm-launcher-pulse" : ""} ${
+          isOpen ? "is-open" : ""
+        } ${isTeaserActive ? "is-expanded" : ""}`}
         onClick={() => {
           setHasInteracted(true);
           setIsOpen((prev) => !prev);

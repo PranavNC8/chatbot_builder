@@ -1138,8 +1138,8 @@ export default function LivePreviewWidget({
       <button
         type="button"
         className={`pv-launcher pv-launcher-${launcherStyle} pv-launcher-shape-${launcherShape} ${
-          ui.launcher_pulse && !isOpen ? "pv-launcher-pulse" : ""
-        } ${isOpen ? "is-open" : ""}`}
+          ui.logo_data_url && ui.logo_data_url.trim() ? "has-logo" : ""
+        } ${ui.launcher_pulse && !isOpen ? "pv-launcher-pulse" : ""} ${isOpen ? "is-open" : ""}`}
         onClick={() => setIsOpen((prev) => !prev)}
         aria-label={isOpen ? "Close chat" : resolvedLauncherLabel}
       >
