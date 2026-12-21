@@ -141,11 +141,32 @@ export function ChatbotEmbed() {
 
   const handleCopy = async (text, setter) => {
     try {
-      await navigator.clipboard.writeText(text);
+      if (navigator?.clipboard?.writeText) {
+        await navigator.clipboard.writeText(text);
+      } else {
+        throw new Error("Clipboard API unavailable");
+      }
       setter(true);
       setTimeout(() => setter(false), 2000);
     } catch (_e) {
-      setModalError("Clipboard copy failed. Please copy manually.");
+      try {
+        const ta = document.createElement("textarea");
+        ta.value = text;
+        ta.setAttribute("readonly", "");
+        ta.style.position = "fixed";
+        ta.style.opacity = "0";
+        ta.style.left = "-9999px";
+        document.body.appendChild(ta);
+        ta.focus();
+        ta.select();
+        const ok = document.execCommand("copy");
+        document.body.removeChild(ta);
+        if (!ok) throw new Error("execCommand copy failed");
+        setter(true);
+        setTimeout(() => setter(false), 2000);
+      } catch (_fallbackErr) {
+        setModalError("Clipboard copy failed. Please copy manually.");
+      }
     }
   };
 
