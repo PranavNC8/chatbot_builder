@@ -562,12 +562,12 @@ export default function LivePreviewWidget({
     .map((f) => String(f.question).trim());
 
   const cleanedSuggested = Array.isArray(identity.suggested_questions)
-    ? identity.suggested_questions.map((q) => String(q || "").trim()).filter(Boolean).slice(0, 5)
+    ? identity.suggested_questions.map((q) => String(q || "").trim()).filter(Boolean).slice(0, 4)
     : [];
 
   const faqQuestions =
     roleFilteredFaqs.length > 0
-      ? roleFilteredFaqs.slice(0, 5)
+      ? roleFilteredFaqs.slice(0, 4)
       : cleanedSuggested.length > 0
         ? cleanedSuggested
         : [

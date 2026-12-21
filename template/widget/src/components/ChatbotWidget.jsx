@@ -1031,12 +1031,12 @@ export function ChatbotWidget({
     .map((f) => String(f.question).trim());
 
   const cleanedSuggested = Array.isArray(config.suggested_questions)
-    ? config.suggested_questions.map((q) => String(q || "").trim()).filter(Boolean).slice(0, 5)
+    ? config.suggested_questions.map((q) => String(q || "").trim()).filter(Boolean).slice(0, 4)
     : [];
 
   const faqQuestions =
     roleFilteredFaqs.length > 0
-      ? roleFilteredFaqs.slice(0, 5)
+      ? roleFilteredFaqs.slice(0, 4)
       : cleanedSuggested.length > 0
         ? cleanedSuggested
         : [
