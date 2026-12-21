@@ -120,6 +120,71 @@ const BotAvatarLogo = ({ logoUrl, alt, size = 24 }) => {
   return <ChatSparkleLogo size={size} />;
 };
 
+const FaqItemIcon = ({ index }) => {
+  const variant = index % 4;
+  const props = {
+    width: 15,
+    height: 15,
+    viewBox: "0 0 24 24",
+    fill: "none",
+    stroke: "currentColor",
+    strokeWidth: "2",
+    strokeLinecap: "round",
+    strokeLinejoin: "round",
+    "aria-hidden": "true",
+  };
+  if (variant === 0) {
+    return (
+      <svg {...props}>
+        <circle cx="12" cy="12" r="10" />
+        <path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3" />
+        <line x1="12" y1="17" x2="12.01" y2="17" />
+      </svg>
+    );
+  }
+  if (variant === 1) {
+    return (
+      <svg {...props}>
+        <path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z" />
+        <path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z" />
+      </svg>
+    );
+  }
+  if (variant === 2) {
+    return (
+      <svg {...props}>
+        <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+        <polyline points="14 2 14 8 20 8" />
+        <line x1="16" y1="13" x2="8" y2="13" />
+        <line x1="16" y1="17" x2="8" y2="17" />
+      </svg>
+    );
+  }
+  return (
+    <svg {...props}>
+      <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z" />
+      <circle cx="12" cy="10" r="3" />
+    </svg>
+  );
+};
+
+const FaqChevronIcon = () => (
+  <svg
+    width="15"
+    height="15"
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth="2"
+    strokeLinecap="round"
+    strokeLinejoin="round"
+    className="bm-faq-item-chevron"
+    aria-hidden="true"
+  >
+    <polyline points="9 18 15 12 9 6" />
+  </svg>
+);
+
 const SparkleIcon = ({ size = 14, color = "currentColor", className = "" }) => (
   <svg
     width={size}
@@ -966,12 +1031,12 @@ export function ChatbotWidget({
     .map((f) => String(f.question).trim());
 
   const cleanedSuggested = Array.isArray(config.suggested_questions)
-    ? config.suggested_questions.map((q) => String(q || "").trim()).filter(Boolean).slice(0, 5)
+    ? config.suggested_questions.map((q) => String(q || "").trim()).filter(Boolean).slice(0, 4)
     : [];
 
   const faqQuestions =
     roleFilteredFaqs.length > 0
-      ? roleFilteredFaqs.slice(0, 5)
+      ? roleFilteredFaqs.slice(0, 4)
       : cleanedSuggested.length > 0
         ? cleanedSuggested
         : [
@@ -1142,38 +1207,30 @@ export function ChatbotWidget({
                 </>
               ) : (
                 <>
-                  <div className="bm-section-label">
+                  <div className="bm-section-label bm-section-head">
                     <span>FREQUENTLY ASKED QUESTIONS</span>
+                    <span className="bm-section-hint">Tap to ask</span>
                   </div>
 
                   <div className="bm-role-list">
                     {faqQuestions.map((q, idx) => (
-                      <div
+                      <button
                         key={idx}
-                        className="bm-role-card"
+                        type="button"
+                        className="bm-faq-item-card"
                         onClick={() => {
                           setHasInteracted(true);
                           sendText(q);
                         }}
-                        role="button"
-                        tabIndex={0}
-                        onKeyDown={(e) => {
-                          if (e.key === "Enter" || e.key === " ") {
-                            setHasInteracted(true);
-                            sendText(q);
-                          }
-                        }}
                       >
-                        <div className="bm-role-icon icon-generic">
-                          <ChatSparkleLogo size={16} />
-                        </div>
-                        <div className="bm-role-info">
-                          <div className="bm-role-head">
-                            <span className="bm-role-name">{q}</span>
-                            <span className="bm-role-cta">Ask →</span>
-                          </div>
-                        </div>
-                      </div>
+                        <span className="bm-faq-item-icon">
+                          <FaqItemIcon index={idx} />
+                        </span>
+                        <span className="bm-faq-item-content">
+                          <span className="bm-faq-item-q">{q}</span>
+                        </span>
+                        <FaqChevronIcon />
+                      </button>
                     ))}
                   </div>
                 </>
