@@ -113,11 +113,14 @@ def log_chat_turn(
     fallback_triggered: bool = False,
     status: str = "success",
     error_detail: str = "",
+    channel: str = "web",
 ) -> str:
     raw_sid = (session_id or "").strip()
     effective_session_id = raw_sid if raw_sid else f"sess_{uuid.uuid4().hex}"
     safe_sid = sanitize_session_id_for_filename(effective_session_id)
     ip_hash, ip_prefix = hash_and_truncate_ip(client_ip)
+    if channel == "whatsapp":
+        ip_prefix = ""
     now_iso = _utc_now_iso()
 
     with workspace_lock(project_id):
@@ -137,6 +140,7 @@ def log_chat_turn(
 
         turn_num = len(messages) + 1
         turn_entry = {
+            "channel": channel,
             "turn": turn_num,
             "timestamp": now_iso,
             "role": role,
@@ -167,6 +171,7 @@ def log_chat_turn(
             "ip_hash": doc.get("ip_hash") or ip_hash,
             "ip_prefix": doc.get("ip_prefix") or ip_prefix,
             "file_name": target_path.name,
+            "channel": channel,
             "source": doc.get("source") or source,
             "origin": doc.get("origin") or origin,
             "started_at": doc.get("started_at") or now_iso,
@@ -185,13 +190,13 @@ def log_chat_turn(
         return target_path.name
 
 
-def list_chat_sessions(project_id: str) -> List[Dict[str, Any]]:
+def list_chat_sessions(project_id: str, channel: str = "all") -> List[Dict[str, Any]]:
     logs_dir = get_chat_logs_dir(project_id)
     sessions: List[Dict[str, Any]] = []
     for p in logs_dir.glob("*.json"):
         try:
             data = json.loads(p.read_text(encoding="utf-8"))
-            if data.get("source") != "public_widget":
+            if data.get("source") not in ("public_widget", "whatsapp") or channel not in ("all", data.get("channel", "web")):
                 continue
             msgs = data.get("messages") if isinstance(data.get("messages"), list) else []
             first_q = msgs[0].get("user_message", "") if msgs else ""
@@ -202,6 +207,7 @@ def list_chat_sessions(project_id: str) -> List[Dict[str, Any]]:
                 "session_id": data.get("session_id", ""),
                 "ip_hash": data.get("ip_hash", ""),
                 "ip_prefix": data.get("ip_prefix") or data.get("client_ip", ""),
+                "channel": data.get("channel", "web"),
                 "source": data.get("source", ""),
                 "origin": data.get("origin", ""),
                 "started_at": data.get("started_at", ""),
@@ -229,7 +235,7 @@ def get_chat_session(project_id: str, file_name: str) -> Optional[Dict[str, Any]
         return None
 
 
-def aggregate_analytics(project_id: str, days: str = "30") -> Dict[str, Any]:
+def aggregate_analytics(project_id: str, days: str = "30", channel: str = "all") -> Dict[str, Any]:
     logs_dir = get_chat_logs_dir(project_id)
     now = datetime.now(timezone.utc)
     cutoff: Optional[datetime] = None
@@ -257,7 +263,7 @@ def aggregate_analytics(project_id: str, days: str = "30") -> Dict[str, Any]:
         except Exception:
             continue
 
-        if data.get("source") != "public_widget":
+        if data.get("source") not in ("public_widget", "whatsapp") or channel not in ("all", data.get("channel", "web")):
             continue
 
         msgs = data.get("messages") if isinstance(data.get("messages"), list) else []

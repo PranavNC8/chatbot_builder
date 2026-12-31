@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from "react";
 import {
   ArrowLeft,
   BarChart3,
+  Plug,
   Check,
   ChevronDown,
   ChevronRight,
@@ -42,6 +43,7 @@ import {
 } from "../api/studioClient";
 import LivePreviewWidget from "../components/LivePreviewWidget";
 import EmbedCodeModal from "../components/EmbedCodeModal";
+import ChannelsTab from "../components/ChannelsTab";
 import AnalyticsTab from "../components/AnalyticsTab";
 import { DEFAULT_MESSAGE_FORMATTING } from "../utils/messageFormatting";
 
@@ -51,6 +53,7 @@ const TABS = [
   { id: "kb", label: "Knowledge Base & FAQs", icon: Database },
   { id: "tools", label: "Contact & Tools", icon: Wrench },
   { id: "advanced", label: "LLM Providers & Routing", icon: Key },
+  { id: "channels", label: "Channels", icon: Plug },
   { id: "analytics", label: "Analytics", icon: BarChart3 },
 ];
 
@@ -2773,6 +2776,7 @@ export default function BuilderStudioPage({ projectId, onBack, theme = "light", 
             )}
 
             {/* TAB 6: ANALYTICS */}
+            {activeTab === "channels" && <ChannelsTab key={projectId} projectId={projectId} />}
             {activeTab === "analytics" && <AnalyticsTab projectId={projectId} />}
           </div>
         </section>

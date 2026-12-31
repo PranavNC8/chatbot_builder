@@ -103,3 +103,41 @@ class ProjectDoc(Base):
 
     project: Mapped["Project"] = relationship(back_populates="docs")
 
+
+
+class WhatsAppConnection(Base):
+    __tablename__ = "whatsapp_connections"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_new_uuid)
+    project_id: Mapped[str] = mapped_column(ForeignKey("projects.id", ondelete="CASCADE"), unique=True)
+    enabled: Mapped[bool] = mapped_column(default=False)
+    phone_number_id: Mapped[Optional[str]] = mapped_column(String(64))
+    waba_id: Mapped[Optional[str]] = mapped_column(String(64))
+    access_token_encrypted: Mapped[Optional[str]] = mapped_column(Text)
+    app_secret_encrypted: Mapped[Optional[str]] = mapped_column(Text)
+    verify_token_encrypted: Mapped[Optional[str]] = mapped_column(Text)
+    send_read_receipt: Mapped[bool] = mapped_column(default=True)
+    show_starter_buttons: Mapped[bool] = mapped_column(default=False)
+    webhook_verified_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True))
+    last_webhook_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True))
+    last_error: Mapped[Optional[str]] = mapped_column(Text)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utc_now, onupdate=_utc_now)
+
+
+class WhatsAppProcessedEvent(Base):
+    __tablename__ = "whatsapp_processed_events"
+
+    wamid: Mapped[str] = mapped_column(String, primary_key=True)
+    project_id: Mapped[str] = mapped_column(ForeignKey("projects.id", ondelete="CASCADE"), index=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utc_now)
+
+
+class WhatsAppSession(Base):
+    __tablename__ = "whatsapp_sessions"
+    __table_args__ = (UniqueConstraint("project_id", "wa_id"),)
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_new_uuid)
+    project_id: Mapped[str] = mapped_column(ForeignKey("projects.id", ondelete="CASCADE"), index=True)
+    wa_id: Mapped[str] = mapped_column(String(32), index=True)
+    history_json: Mapped[List[Dict[str, str]]] = mapped_column(JSONB, default=list)
+    last_user_msg_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utc_now)

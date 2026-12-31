@@ -15,7 +15,7 @@ from app.core.security import (
     encrypt_env_secrets,
     get_current_user,
 )
-from app.models.db_models import Project, ProjectDoc, User, _new_public_bot_key
+from app.models.db_models import Project, ProjectDoc, User, WhatsAppConnection, _new_public_bot_key
 from app.schemas.projects import (
     ProjectCreateRequest,
     ProjectDetailResponse,
@@ -222,6 +222,7 @@ def rotate_bot_key(
 ) -> ProjectDetailResponse:
     project = _get_owned_project(db, project_id, current_user.id)
     project.public_bot_key = _new_public_bot_key()
+    db.query(WhatsAppConnection).filter_by(project_id=project_id).update({"webhook_verified_at": None})
     db.commit()
     db.refresh(project)
     return _to_detail_response(project)

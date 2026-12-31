@@ -195,12 +195,12 @@ export function saveFaqs(projectId, faqs) {
   });
 }
 
-export function getProjectAnalytics(projectId, days = "30") {
-  return request(`/api/v1/projects/${projectId}/analytics?days=${encodeURIComponent(days)}`);
+export function getProjectAnalytics(projectId, days = "30", channel = "all") {
+  return request(`/api/v1/projects/${projectId}/analytics?channel=${channel}&days=${encodeURIComponent(days)}`);
 }
 
-export function getProjectHistory(projectId) {
-  return request(`/api/v1/projects/${projectId}/history`);
+export function getProjectHistory(projectId, channel = "all") {
+  return request(`/api/v1/projects/${projectId}/history?channel=${channel}`);
 }
 
 export function getHistorySessionDetail(projectId, fileName) {
@@ -308,3 +308,10 @@ export async function streamPreviewChat(projectId, payload, handlers = {}) {
   }
 }
 
+
+export function whatsapp(projectId, action = "", data) {
+  return request(`/api/v1/projects/${projectId}/whatsapp${action}`, {
+    method: action ? "POST" : data ? "PUT" : "GET",
+    body: data ? JSON.stringify(data) : undefined,
+  });
+}
