@@ -102,21 +102,23 @@ def _build_transcript_pdf(project_name: str, session_doc: dict) -> bytes:
 async def get_project_analytics(
     project_id: str,
     days: str = "30",
+    channel: str = "all",
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
     _get_owned_project(db, project_id, current_user.id)
-    return await asyncio.to_thread(aggregate_analytics, project_id, days=days)
+    return await asyncio.to_thread(aggregate_analytics, project_id, days=days, channel=channel)
 
 
 @router.get("/history")
 async def get_project_history(
     project_id: str,
+    channel: str = "all",
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
     _get_owned_project(db, project_id, current_user.id)
-    sessions = await asyncio.to_thread(list_chat_sessions, project_id)
+    sessions = await asyncio.to_thread(list_chat_sessions, project_id, channel)
     return {"sessions": sessions}
 
 

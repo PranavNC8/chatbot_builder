@@ -40,6 +40,7 @@ function formatDateTime(iso) {
 }
 
 export default function AnalyticsTab({ projectId }) {
+  const [channel, setChannel] = useState("all");
   const [days, setDays] = useState("30");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -58,8 +59,8 @@ export default function AnalyticsTab({ projectId }) {
     setError("");
     try {
       const [aData, hData] = await Promise.all([
-        getProjectAnalytics(projectId, days),
-        getProjectHistory(projectId),
+        getProjectAnalytics(projectId, days, channel),
+        getProjectHistory(projectId, channel),
       ]);
       setAnalytics(aData || null);
       setSessions(Array.isArray(hData?.sessions) ? hData.sessions : []);
@@ -68,7 +69,7 @@ export default function AnalyticsTab({ projectId }) {
     } finally {
       if (!silent) setLoading(false);
     }
-  }, [projectId, days]);
+  }, [projectId, days, channel]);
 
   useEffect(() => {
     loadData();
@@ -181,12 +182,20 @@ export default function AnalyticsTab({ projectId }) {
       <div className="section-card analytics-header-card">
         <div className="analytics-header-row">
           <div>
-            <h3>Analytics &amp; Per-IP Chat History</h3>
+            <h3>Analytics &amp; Chat History</h3>
             <p className="field-help">
               Monitor AI usage, zero-cost cache offload, and inspect or export visitor transcripts.
             </p>
           </div>
           <div className="analytics-controls">
+            <label className="field-group">
+              <span>Channel</span>
+              <select aria-label="Channel" value={channel} onChange={(e) => setChannel(e.target.value)}>
+                <option value="all">All</option>
+                <option value="web">Web Widget</option>
+                <option value="whatsapp">WhatsApp</option>
+              </select>
+            </label>
             <span className="preview-dim-pill tabular-nums">
               {analytics?.unique_visitors ?? analytics?.unique_ips ?? 0} Unique Visitors · {analytics?.total_sessions ?? 0} Sessions
             </span>
@@ -370,10 +379,10 @@ export default function AnalyticsTab({ projectId }) {
         </div>
       </div>
 
-      {/* Per-IP Conversation History Table */}
+      {/* Conversation History Table */}
       <div className="section-card">
         <div className="section-row-head" style={{ marginTop: 0 }}>
-          <h3>Per-IP Conversation History</h3>
+          <h3>Conversation History</h3>
           <div className="input-with-icon analytics-search-wrap">
             <Search size={14} aria-hidden="true" />
             <input
@@ -413,7 +422,7 @@ export default function AnalyticsTab({ projectId }) {
                       <code className="project-key-pill" translate="no">
                         {s.session_id || s.file_name}
                       </code>
-                      {(s.ip_prefix || s.client_ip) && (
+                      {s.channel === "whatsapp" ? <small>WhatsApp</small> : (s.ip_prefix || s.client_ip) && (
                         <div style={{ fontSize: 11, color: "var(--text-muted)", marginTop: 2 }}>
                           {s.ip_prefix || s.client_ip}
                         </div>

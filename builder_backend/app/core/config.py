@@ -16,6 +16,11 @@ class StudioSettings(BaseSettings):
         extra="ignore",
     )
 
+    whatsapp_graph_version: str = ""
+    whatsapp_graph_base_url: str = "https://graph.facebook.com"
+    whatsapp_request_timeout_sec: float = Field(default=15, gt=0)
+    public_base_url: str = "http://localhost:8002"
+
     studio_host: str = "0.0.0.0"
     studio_port: int = 8002
     allowed_origins: str = Field(

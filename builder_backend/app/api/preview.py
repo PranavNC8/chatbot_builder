@@ -64,7 +64,7 @@ def get_preview_config(
     return cfg.to_public_config()
 
 
-def stream_project_chat(
+def project_chat_events(
     project: Project,
     raw_cfg: Dict[str, Any],
     query: str,
@@ -76,7 +76,7 @@ def stream_project_chat(
     session_id: str = "",
     source: str = "studio_preview",
     origin: str = "",
-) -> StreamingResponse:
+) -> AsyncGenerator[dict, None]:
     bot_cfg_cls = _get_bot_config_class()
     try:
         cfg = bot_cfg_cls.model_validate(raw_cfg)
@@ -101,7 +101,7 @@ def stream_project_chat(
     mode = "preview" if source == "studio_preview" else "public"
     engine = _get_core_engine()
 
-    async def event_generator() -> AsyncGenerator[str, None]:
+    async def event_generator() -> AsyncGenerator[dict, None]:
         t_start = time.perf_counter()
 
         async for evt in engine.run_chat_pipeline(
@@ -117,15 +117,7 @@ def stream_project_chat(
             url_validator=lambda u: validate_safe_url(u, allow_local=True),
         ):
             etype = evt.get("type")
-            if etype == "token":
-                yield f"event: token\ndata: {json.dumps({'text': evt['text']})}\n\n"
-            elif etype == "tool_card":
-                yield f"event: tool_card\ndata: {json.dumps({'tools': evt['tools']})}\n\n"
-            elif etype == "error":
-                yield f"event: error\ndata: {json.dumps({'error': evt['error'], 'message': evt['message']})}\n\n"
-            elif etype == "done":
-                yield f"event: done\ndata: {json.dumps({'model': evt['model'], 'role': evt['role']})}\n\n"
-            elif etype == "meta" and source == "public_widget":
+            if etype == "meta" and source in ("public_widget", "whatsapp"):
                 res_src = evt.get("resolution_source", "")
                 turn_status = evt.get("status", "success")
                 if res_src == "llm" and turn_status == "success" and evt.get("est_tokens"):
@@ -140,6 +132,7 @@ def stream_project_chat(
                         client_ip=client_ip,
                         session_id=session_id,
                         source=source,
+                        channel="whatsapp" if source == "whatsapp" else "web",
                         origin=origin,
                         role=active_role,
                         user_message=clean_query,
@@ -151,10 +144,30 @@ def stream_project_chat(
                         rag_chunks_used=int(evt.get("rag_chunks_used", 0)),
                         fallback_triggered=bool(evt.get("fallback_triggered", False)),
                         status=turn_status,
-                        error_detail=evt.get("error_detail", ""),
+                        error_detail="" if source == "whatsapp" else evt.get("error_detail", ""),
                     )
                 except Exception as log_exc:
                     logger.warning("Failed to log chat turn for %s: %s", project.id, log_exc)
+
+            yield evt
+
+    return event_generator()
+
+
+def stream_project_chat(**kwargs) -> StreamingResponse:
+    events = project_chat_events(**kwargs)
+
+    async def event_generator():
+        async for evt in events:
+            etype = evt.get("type")
+            if etype == "token":
+                yield f"event: token\ndata: {json.dumps({'text': evt['text']})}\n\n"
+            elif etype == "tool_card":
+                yield f"event: tool_card\ndata: {json.dumps({'tools': evt['tools']})}\n\n"
+            elif etype == "error":
+                yield f"event: error\ndata: {json.dumps({'error': evt['error'], 'message': evt['message']})}\n\n"
+            elif etype == "done":
+                yield f"event: done\ndata: {json.dumps({'model': evt['model'], 'role': evt['role']})}\n\n"
 
     return StreamingResponse(
         event_generator(),
